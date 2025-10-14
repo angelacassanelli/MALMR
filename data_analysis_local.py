@@ -200,4 +200,27 @@ for users in users_per_category.values():
     unique_users_all |= users
 print(f"2️⃣ Total number of unique users across all categories (no duplicates): {len(unique_users_all):,}\n")
 
-print("\n✅ Done.")
+
+# statistics for selected categories 
+selected_cats = [
+    "Beauty_and_Personal_Care",
+    "Books",    
+    "Clothing_Shoes_and_Jewelry",    
+    "Electronics",
+    "Health_and_Household",    
+    "Home_and_Kitchen",
+]
+
+unique_users_subset = set()
+total_occurrences_subset = 0
+
+for cat in selected_cats:
+    users = users_per_category.get(cat, set())
+    unique_users_subset |= users           # unique users
+    total_occurrences_subset += len(users) # total occurrences
+
+print(f"\n📊 STATISTICS FOR THE 6 SELECTED CATEGORIES:")
+print(f"1️⃣ Unique users: {len(unique_users_subset)}")
+print(f"2️⃣ Total user occurrences (counting duplicates): {total_occurrences_subset}")
+
+print("\n✅ All tests completed.")
