@@ -2,11 +2,9 @@ import os
 import pandas as pd
 
 from tqdm import tqdm
-from collections import Counter
-from itertools import combinations
 
 
-DATA_DIR = "./data"
+DATA_DIR = "./data/pureIDs_0core" #"./data/pureIDs_5core"
 
 categories = [
     "All_Beauty",
