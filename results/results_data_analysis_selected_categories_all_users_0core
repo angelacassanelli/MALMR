@@ -1,0 +1,59 @@
+(.venv) angelacassanelli@MacBookPro SLMReranker % /Users/angelacassanelli/Documents/poliba/SLMReranker/.venv/bin/python /Users/angelacassanelli/Documents/pol
+iba/SLMReranker/data_analysis_selected_categories_all_users.py
+
+📂 Loading data from ./data/pureIDs_0core...
+
+Processing categories: 100%|██████████████████████████████████████████████████████████████████████████████████████████████████| 6/6 [11:41<00:00, 116.98s/it]
+
+📊 CATEGORY STATISTICS
+
+📁 Category: Home_and_Kitchen
+   👤 Unique users: 23235852
+   📦 Items: 3734414
+   ⭐ Ratings: 66623880
+   ➕ Avg reviews per user (rating/title/text): 2.87
+   ➕ Avg reviews per item (rating/title/text): 17.84 
+------------------------------------------------------------
+📁 Category: Clothing_Shoes_and_Jewelry
+   👤 Unique users: 22553370
+   📦 Items: 7216886
+   ⭐ Ratings: 65179586
+   ➕ Avg reviews per user (rating/title/text): 2.89
+   ➕ Avg reviews per item (rating/title/text): 9.03 
+------------------------------------------------------------
+📁 Category: Electronics
+   👤 Unique users: 18286191
+   📦 Items: 1609860
+   ⭐ Ratings: 43365426
+   ➕ Avg reviews per user (rating/title/text): 2.37
+   ➕ Avg reviews per item (rating/title/text): 26.94 
+------------------------------------------------------------
+📁 Category: Health_and_Household
+   👤 Unique users: 12496820
+   📦 Items: 797393
+   ⭐ Ratings: 25269798
+   ➕ Avg reviews per user (rating/title/text): 2.02
+   ➕ Avg reviews per item (rating/title/text): 31.69 
+------------------------------------------------------------
+📁 Category: Beauty_and_Personal_Care
+   👤 Unique users: 11325787
+   📦 Items: 1028731
+   ⭐ Ratings: 23591312
+   ➕ Avg reviews per user (rating/title/text): 2.08
+   ➕ Avg reviews per item (rating/title/text): 22.93 
+------------------------------------------------------------
+📁 Category: Books
+   👤 Unique users: 10297355
+   📦 Items: 4446065
+   ⭐ Ratings: 29139329
+   ➕ Avg reviews per user (rating/title/text): 2.83
+   ➕ Avg reviews per item (rating/title/text): 6.55 
+------------------------------------------------------------
+
+📈 CUMULATIVE STATISTICS ACROSS ALL 6 CATEGORIES
+
+👥 Total unique users: 44481294
+📦 Total unique items: 18833349
+⭐ Total ratings: 253169331
+
+✅ Analysis completed successfully.

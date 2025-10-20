@@ -1,0 +1,66 @@
+(.venv) angelacassanelli@MacBookPro SLMReranker % /Users/angelacassanelli/Documents/poliba/SLMReranker/.venv/bin/python /Users/angelacassanelli/Documents/pol
+iba/SLMReranker/data_analysis_selected_categories_common_users
+
+🔍 Finding users common to all 6 categories...
+
+Loading user sets: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████| 6/6 [00:28<00:00,  4.70s/it]
+
+✅ Found 61,746 users common to all 6 categories.
+
+
+📊 Computing statistics for common users only...
+
+Processing categories: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████| 6/6 [00:46<00:00,  7.71s/it]
+
+📊 CATEGORY STATISTICS (Common Users Only)
+
+📁 Category: Home_and_Kitchen
+   👤 Common users in this category: 61746
+   📦 Items: 437666
+   ⭐ Ratings: 2349182
+   ➕ Avg reviews per user: 38.05
+   ➕ Avg reviews per item: 5.37
+------------------------------------------------------------
+📁 Category: Clothing_Shoes_and_Jewelry
+   👤 Common users in this category: 61746
+   📦 Items: 340748
+   ⭐ Ratings: 1497236
+   ➕ Avg reviews per user: 24.25
+   ➕ Avg reviews per item: 4.39
+------------------------------------------------------------
+📁 Category: Electronics
+   👤 Common users in this category: 61746
+   📦 Items: 230709
+   ⭐ Ratings: 1314848
+   ➕ Avg reviews per user: 21.29
+   ➕ Avg reviews per item: 5.70
+------------------------------------------------------------
+📁 Category: Health_and_Household
+   👤 Common users in this category: 61746
+   📦 Items: 146305
+   ⭐ Ratings: 1144175
+   ➕ Avg reviews per user: 18.53
+   ➕ Avg reviews per item: 7.82
+------------------------------------------------------------
+📁 Category: Tools_and_Home_Improvement
+   👤 Common users in this category: 61746
+   📦 Items: 215264
+   ⭐ Ratings: 1329268
+   ➕ Avg reviews per user: 21.53
+   ➕ Avg reviews per item: 6.18
+------------------------------------------------------------
+📁 Category: Patio_Lawn_and_Garden
+   👤 Common users in this category: 61746
+   📦 Items: 114514
+   ⭐ Ratings: 817281
+   ➕ Avg reviews per user: 13.24
+   ➕ Avg reviews per item: 7.14
+------------------------------------------------------------
+
+📈 CUMULATIVE STATISTICS (Common Users Only)
+
+👥 Total common users (across all categories): 61746
+📦 Total unique items: 1485206
+⭐ Total ratings: 8451990
+
+✅ Analysis completed successfully.

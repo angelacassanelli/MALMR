@@ -11,9 +11,9 @@ categories = [
     "Clothing_Shoes_and_Jewelry",
     "Electronics",
     "Health_and_Household",
-    # "Beauty_and_Personal_Care",
+    "Beauty_and_Personal_Care",
     "Tools_and_Home_Improvement",
-    "Patio_Lawn_and_Garden"
+    # "Patio_Lawn_and_Garden"
 ]
 
 # --------------------------

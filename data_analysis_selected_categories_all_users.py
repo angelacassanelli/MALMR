@@ -5,16 +5,16 @@ from tqdm import tqdm
 # --------------------------
 # SETTINGS
 # --------------------------
-DATA_DIR = "./data/pureIDs_5core"
+DATA_DIR = "./data/pureIDs_0core"
 categories = [
     "Home_and_Kitchen",
     "Clothing_Shoes_and_Jewelry",
     "Electronics",
-    # "Books",
     "Health_and_Household",
-    # "Beauty_and_Personal_Care"
-    "Kindle_Store",
-    "Movies_and_TV",
+    "Beauty_and_Personal_Care",
+    "Books",
+    # "Kindle_Store",
+    # "Movies_and_TV",
     # "Automotive"
 ]
 
