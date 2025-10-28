@@ -4,7 +4,7 @@ import pandas as pd
 from tqdm import tqdm
 
 
-DATA_DIR = "./data/pureIDs_5core"
+DATA_DIR = "./data/raw/pureIDs_5core"
 
 categories = [
     "All_Beauty",

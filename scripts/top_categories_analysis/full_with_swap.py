@@ -3,7 +3,7 @@ import pandas as pd
 from tqdm import tqdm
 from itertools import combinations
 
-DATA_DIR = "./data/pureIDs_5core"
+DATA_DIR = "./data/raw/pureIDs_5core"
 
 categories = [
     "All_Beauty","Amazon_Fashion","Appliances","Arts_Crafts_and_Sewing","Automotive",
