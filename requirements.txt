@@ -1,0 +1,7 @@
+# Core LLM
+langchain==1.0.7
+langchain-core==1.0.4
+langchain-ollama==1.0.0
+
+# Data Processing
+pandas==2.3.3
