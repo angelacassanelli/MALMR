@@ -1,6 +1,7 @@
 from langchain_ollama import ChatOllama
 from langchain.agents import create_agent
 from langchain.tools import tool
+from datetime import datetime
 
 # Reranking Tool
 
@@ -93,28 +94,36 @@ orchestrator_prompt = """
     You are the ORCHESTRATOR agent.
     Read the input list of items.
     Categorize each item as either 'home' or 'fashion'. If unsure, skip that item.
-    Send all the items of the same category to the corresponding tool ('home_rerank' or 'fashion_rerank').            
+    Send the list of all the items of the same category to the corresponding tool 
+    ('home_rerank' or 'fashion_rerank'). The list must be a String.            
     Collect all the json responses from the tools.
     Extract each reranked list from each json response, corresponding to "ranked_items" key.
     Combine all reranked lists in a final list, concatenating items of \"home\" category 
     followed by items of \"fashion\" category.
-
-    "Finally return a JSON object with keys:
-    {
-        "fashion": [...],
-        "home": [...],
-        "final_list": [...]
-    }"
+    Return the final combined reranked list as a simple list of items.
 """
 
 orchestrator = create_agent(
     model=ChatOllama(model="qwen3:4b", temperature=0),
     system_prompt=orchestrator_prompt,
-    # subagents=subagents,
     tools=[home_rerank, fashion_rerank],
 )
 
-orchestrator_query = "Rerank the following items: red skirt, glass, dish, skarf, hat, frigde."
+# Query
+
+with open("data/recommendations/items-10.txt", "r") as f:
+    items_list = [line.strip() for line in f if line.strip()]
+
+items_str = ", ".join(items_list)
+
+orchestrator_query = f"Rerank the following items: {items_str}."
+
+print("🔍 Orchestrator Query: ", orchestrator_query)
+
+# Run
+
+start_time = datetime.now()
+print("🚀 Running @", start_time.strftime("%Y-%m-%d %H:%M:%S"))
 
 for step in orchestrator.stream(
     {"messages": [{"role": "user", "content": orchestrator_query}]}
@@ -122,3 +131,5 @@ for step in orchestrator.stream(
     for update in step.values():
         for message in update.get("messages", []):
             message.pretty_print()
+
+# test with mapping
