@@ -7,7 +7,7 @@ from langchain.tools import tool
 @tool 
 def rerank_items(items: list, category: str) -> dict:
     """
-    Reranking Tool: alfabetically sorts a list of items.
+    Reranking Tool: sorts a list of items in alfabetical order.
     Return a dictionary with category and sorted list.    
     """
     ranked = sorted(items)
@@ -67,9 +67,7 @@ fashion_agent = create_agent(
 @tool
 def home_rerank(request: str) -> str:
     """Rerank items of \"home\" category.
-
     Use this when the user wants to rerank items belonging to the \"home\" category.
-
     Input: List of items to rerank.
     """
     result = home_agent.invoke({
@@ -80,9 +78,7 @@ def home_rerank(request: str) -> str:
 @tool
 def fashion_rerank(request: str) -> str:
     """Rerank items of \"fashion\" category.
-
-    Use this when the user wants to rerank items belonging to the \"home\" category.
-
+    Use this when the user wants to rerank items belonging to the \"fashion\" category.
     Input: List of items to rerank.
     """
     result = fashion_agent.invoke({
