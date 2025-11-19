@@ -1,6 +1,7 @@
 from langchain_ollama import ChatOllama
 from langchain.agents import create_agent
 from langchain.tools import tool
+from deepagents import create_deep_agent
 from datetime import datetime
 
 # Reranking Tool
@@ -23,11 +24,13 @@ home_agent_prompt = (
     "Always return the reranked list as JSON."
 )
 
-home_agent = create_agent(
-    model=ChatOllama(model="qwen3:1.7b", temperature=0),
-    tools=[rerank_items],
-    system_prompt=home_agent_prompt,
-)
+home_sub_agent = {
+    "name": "home_sub_agent",
+    "description": "Ssed to rerank items of 'home' category",
+    "system_prompt": home_agent_prompt,
+    "tools": [rerank_items],
+    "model": ChatOllama(model="qwen3:1.7b", temperature=0)
+}
 
 fashion_agent_prompt = (
     "You are a reranker of items of \"fashion\" category.\n"
@@ -36,11 +39,14 @@ fashion_agent_prompt = (
     "Always return the reranked list as JSON."
 )
 
-fashion_agent = create_agent(
-    model=ChatOllama(model="qwen3:1.7b", temperature=0),
-    tools=[rerank_items],
-    system_prompt=fashion_agent_prompt,
-)
+
+fashion_sub_agent = {
+    "name": "fashion_sub_agent",
+    "description": "Ssed to rerank items of 'fashion' category",
+    "system_prompt": fashion_agent_prompt,
+    "tools": [rerank_items],
+    "model": ChatOllama(model="qwen3:1.7b", temperature=0)
+}
 
 # Test subagents
 
@@ -65,27 +71,27 @@ fashion_agent = create_agent(
 
 # Wrap up subagents as Tools
 
-@tool
-def home_rerank(request: str) -> str:
-    """Rerank items of \"home\" category.
-    Use this when the user wants to rerank items belonging to the \"home\" category.
-    Input: List of items to rerank.
-    """
-    result = home_agent.invoke({
-        "messages": [{"role": "user", "content": request}]
-    })
-    return result["messages"][-1].text
+# @tool
+# def home_rerank(request: str) -> str:
+#     """Rerank items of \"home\" category.
+#     Use this when the user wants to rerank items belonging to the \"home\" category.
+#     Input: List of items to rerank.
+#     """
+#     result = home_agent.invoke({
+#         "messages": [{"role": "user", "content": request}]
+#     })
+#     return result["messages"][-1].text
 
-@tool
-def fashion_rerank(request: str) -> str:
-    """Rerank items of \"fashion\" category.
-    Use this when the user wants to rerank items belonging to the \"fashion\" category.
-    Input: List of items to rerank.
-    """
-    result = fashion_agent.invoke({
-        "messages": [{"role": "user", "content": request}]
-    })
-    return result["messages"][-1].text
+# @tool
+# def fashion_rerank(request: str) -> str:
+#     """Rerank items of \"fashion\" category.
+#     Use this when the user wants to rerank items belonging to the \"fashion\" category.
+#     Input: List of items to rerank.
+#     """
+#     result = fashion_agent.invoke({
+#         "messages": [{"role": "user", "content": request}]
+#     })
+#     return result["messages"][-1].text
 
 
 # Orchestrator
@@ -94,19 +100,19 @@ orchestrator_prompt = """
     You are the ORCHESTRATOR agent.
     Read the input list of items.
     Categorize each item as either 'home' or 'fashion'. If unsure, skip that item.
-    Send the list of all the items of the same category to the corresponding tool 
-    ('home_rerank' or 'fashion_rerank'). The list must be a String.            
-    Collect all the json responses from the tools.
+    Send the list of all the items of the same category to the corresponding sub-agent 
+    ('home_sub_agent' or 'fashion_sub_agent'). The list must be a String.            
+    Collect all the json responses from the sub-agents.
     Extract each reranked list from each json response, corresponding to "ranked_items" key.
     Combine all reranked lists in a final list, concatenating items of \"home\" category 
     followed by items of \"fashion\" category.
     Return the final combined reranked list as a simple list of items.
 """
 
-orchestrator = create_agent(
+orchestrator = create_deep_agent(
     model=ChatOllama(model="qwen3:4b", temperature=0),
     system_prompt=orchestrator_prompt,
-    tools=[home_rerank, fashion_rerank],
+    subagents=[home_sub_agent, fashion_sub_agent]
 )
 
 # Query
@@ -125,11 +131,11 @@ print("🔍 Orchestrator Query: ", orchestrator_query)
 start_time = datetime.now()
 print("🚀 Running @", start_time.strftime("%Y-%m-%d %H:%M:%S"))
 
-for step in orchestrator.stream(
+result = orchestrator.invoke(
     {"messages": [{"role": "user", "content": orchestrator_query}]}
-):
-    for update in step.values():
-        for message in update.get("messages", []):
-            message.pretty_print()
+)
 
-# test with mapping
+print(result)
+
+
+# The reranked home items are sorted alphabetically as follows:\n\n- Ceramic coffee mug\n- Chunky gold hoop earrings\n- High-waisted wide-leg trousers\n- Leather crossbody bag\n- Linen table runner\n- Minimalist floor lamp\n- Oversized denim jacket\n- Ribbed knit sweater\n- Scented soy candle\n- Velvet accent pillow'

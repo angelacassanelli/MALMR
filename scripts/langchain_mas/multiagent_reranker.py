@@ -1,6 +1,8 @@
 from langchain_ollama import ChatOllama
 from langchain.agents import create_agent
 from langchain.tools import tool
+from datetime import datetime
+import json
 
 # Reranking Tool
 
@@ -13,22 +15,13 @@ def rerank_items(items: list, category: str) -> dict:
     ranked = sorted(items)
     return {"category": category, "ranked_items": ranked}
 
-@tool 
-def reverse_rerank_items(items: list, category: str) -> dict:
-    """
-    Reranking Tool: sorts a list of items in reverse alfabetical order.
-    Return a dictionary with category and sorted list.    
-    """
-    ranked = sorted(items)
-    return {"category": category, "ranked_items": ranked}
-
 # Category agents
 
 home_agent_prompt = (
     "You are a reranker of items of \"home\" category.\n"
     "Rerank the items alphabetically."
     "Use rerank_items to rerank the items alphabetically."
-    "Always return the reranked list as JSON with keys \"home\" and \"ranked-items\"."
+    "Always return the reranked list as JSON."
 )
 
 home_agent = create_agent(
@@ -41,28 +34,13 @@ fashion_agent_prompt = (
     "You are a reranker of items of \"fashion\" category.\n"
     "Rerank the items alphabetically."
     "Use rerank_items to rerank the items alphabetically."
-    "Always return the reranked list as JSON with keys \"fashion\" and \"ranked-items\"."
+    "Always return the reranked list as JSON."
 )
 
 fashion_agent = create_agent(
     model=ChatOllama(model="qwen3:1.7b", temperature=0),
     tools=[rerank_items],
     system_prompt=fashion_agent_prompt,
-)
-
-# Heuristic agents
-
-heuristic_agent_prompt = (
-    "You are a reranker of items of all categories.\n"
-    "Rerank the items in inverse alphabetical order."
-    "Use reverse_rerank_items to rerank the items in reverse alphabetical order."
-    "Always return the reranked list as JSON with keys \"heuristic\" and \"ranked-items\"."
-)
-
-heuristic_agent = create_agent(
-    model=ChatOllama(model="qwen3:1.7b", temperature=0),
-    tools=[reverse_rerank_items],
-    system_prompt=heuristic_agent_prompt,
 )
 
 # Test subagents
@@ -110,48 +88,49 @@ def fashion_rerank(request: str) -> str:
     })
     return result["messages"][-1].text
 
-@tool
-def heuristic_rerank(request: str) -> str:
-    """Rerank items of all categories.
-    Use this when the user wants to rerank items belonging to \"heuristic\" category.
-    Input: List of items to rerank.
-    """
-    result = heuristic_agent.invoke({
-        "messages": [{"role": "user", "content": request}]
-    })
-    return result["messages"][-1].text
-
 
 # Orchestrator
 
 orchestrator_prompt = """
     You are the ORCHESTRATOR agent.
     Read the input list of items.
-    Categorize each item as either 'home' or 'fashion'. If unsure, skip that item.
-    Send all items to 'heuristic_rerank' tool.
-    Send all the items of the same category to the corresponding tool ('home_rerank' or 'fashion_rerank').            
+    Read the Json mapping of items-categories and use it to categorize each item.
+    Send the list of all the items of the same category to the corresponding tool 
+    ('home_rerank' or 'fashion_rerank'). The list must be a String.            
     Collect all the json responses from the tools.
     Extract each reranked list from each json response, corresponding to "ranked_items" key.
-    Concatenate all reranked lists in a unique final list, with heuristic items firts, followed by home items 
-    and finally fashion items. Items can appear multiple times if they were reranked by multiple agents.
-
-    "Finally return a JSON object with keys:
-    {
-        "heuristic": [...],
-        "fashion": [...],
-        "home": [...],        
-        "final_list": [...]
-    }"
+    Combine all reranked lists in a final list, concatenating items of \"home\" category 
+    followed by items of \"fashion\" category.
+    Return the final combined reranked list as a simple list of items.
 """
 
 orchestrator = create_agent(
     model=ChatOllama(model="qwen3:4b", temperature=0),
     system_prompt=orchestrator_prompt,
-    # subagents=subagents,
-    tools=[home_rerank, fashion_rerank, heuristic_rerank],
+    tools=[home_rerank, fashion_rerank],
 )
 
-orchestrator_query = "Rerank the following items: skirt, glass, dish, skarf, hat, frigde."
+# Query
+
+with open("data/recommendations/items-10.txt", "r") as f:
+    items_list = [line.strip() for line in f if line.strip()]
+
+items_str = ", ".join(items_list)
+
+with open("data/recommendations/item_category_mapping.json", "r") as f:
+    category_mapping = json.load(f)
+
+mapping_str = json.dumps(category_mapping)
+
+orchestrator_query = f"""Rerank the following items: {items_str}. 
+Use the following category mapping to categorize items: {mapping_str}."""
+
+print("🔍 Orchestrator Query: ", orchestrator_query)
+
+# Run
+
+start_time = datetime.now()
+print("🚀 Running @", start_time.strftime("%Y-%m-%d %H:%M:%S"))
 
 for step in orchestrator.stream(
     {"messages": [{"role": "user", "content": orchestrator_query}]}
@@ -159,7 +138,3 @@ for step in orchestrator.stream(
     for update in step.values():
         for message in update.get("messages", []):
             message.pretty_print()
-
-
-# [] read orchestrator input items from file
-# [] select item categories from mapping file

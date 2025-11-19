@@ -2,6 +2,7 @@
 langchain==1.0.7
 langchain-core==1.0.4
 langchain-ollama==1.0.0
+deepagents==0.2.7
 
 # Data Processing
 pandas==2.3.3
