@@ -12,7 +12,7 @@ from langchain_core.tools import tool
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import InjectedToolCallId, tool
 from langgraph.types import Command
-from scripts.langchain.utils import format_messages
+from scripts.langchain.academy.utils.utils import format_messages
 
 warnings.filterwarnings(
     "ignore",
@@ -43,7 +43,7 @@ orchestrator_prompt = """
     Group the items by category.
 """
 
-model = ChatOllama(model="qwen3:1.7b", temperature=0),
+model = ChatOllama(model="qwen3:4b", temperature=0)
 tools = [rerank_items]
 
 # Create agent
@@ -55,10 +55,18 @@ orchestrator = create_agent(
 ).with_config({"recursion_limit": 20}) 
 
 # Show the agent
-# display(Image(agent.get_graph(xray=True).draw_mermaid_png()))
+save_dir = "scripts/langchain/academy/imgs"
+os.makedirs(save_dir, exist_ok=True)
+file_name = "orchestrator_graph.png"
+file_path = os.path.join(save_dir, file_name)
+graph_png = orchestrator.get_graph(xray=True).draw_mermaid_png()
+with open(file_path, "wb") as f:
+    f.write(graph_png)
+
+print(f"Graph saved in {file_path}")
 
 # create_react_agent returns a compiled graph
-# type(agent)
+type(orchestrator)
 
 with open("data/recommendations/items-10.txt", "r") as f:
     items_list = [line.strip() for line in f if line.strip()]
