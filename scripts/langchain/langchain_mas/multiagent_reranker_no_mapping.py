@@ -111,7 +111,7 @@ orchestrator = create_agent(
 
 # Query
 
-with open("data/recommendations/items-10.txt", "r") as f:
+with open("scripts/langchain/data/items-10.txt", "r") as f:
     items_list = [line.strip() for line in f if line.strip()]
 
 items_str = ", ".join(items_list)

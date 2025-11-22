@@ -47,8 +47,8 @@ from tqdm import tqdm
 from scipy.sparse import csr_matrix, save_npz
 
 # === Paths ===
-DATA_DIR = "./data/raw/pureIDs_5core"
-OUTPUT_DIR = "./data/processed"
+DATA_DIR = "scripts/data_processing/data/raw/pureIDs_5core"
+OUTPUT_DIR = "scripts/data_processing/data/processed"
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 # === Define categories ===

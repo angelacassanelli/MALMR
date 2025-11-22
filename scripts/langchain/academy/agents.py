@@ -68,12 +68,12 @@ print(f"Graph saved in {file_path}")
 # create_react_agent returns a compiled graph
 type(orchestrator)
 
-with open("data/recommendations/items-10.txt", "r") as f:
+with open("scripts/langchain/data/items-10.txt", "r") as f:
     items_list = [line.strip() for line in f if line.strip()]
 
 items_str = ", ".join(items_list)
 
-with open("data/recommendations/item_category_mapping.json", "r") as f:
+with open("scripts/langchain/data/item_category_mapping.json", "r") as f:
     category_mapping = json.load(f)
 
 mapping_str = json.dumps(category_mapping)

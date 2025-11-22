@@ -8,3 +8,6 @@ IPython==8.26.0
 
 # Data Processing
 pandas==2.3.3
+
+# Utilities
+tqdm==4.67.1

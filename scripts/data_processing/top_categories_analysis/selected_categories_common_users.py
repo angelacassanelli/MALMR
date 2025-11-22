@@ -5,7 +5,7 @@ from tqdm import tqdm
 # --------------------------
 # SETTINGS
 # --------------------------
-DATA_DIR = "./data/raw/pureIDs_0core"
+DATA_DIR = "scripts/data_processing/data/raw/pureIDs_0core"
 categories = [
     "Home_and_Kitchen",
     "Clothing_Shoes_and_Jewelry",
