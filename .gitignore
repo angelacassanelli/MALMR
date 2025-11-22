@@ -5,5 +5,5 @@ __pycache__/
 .ipynb_checkpoints/
 
 .DS_Store
-data/raw
-data/processed
+scripts/data_processing/data/raw
+scripts/data_processing/data/processed
