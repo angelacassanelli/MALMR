@@ -1,0 +1,137 @@
+(.venv) angelacassanelli@MacBook-Pro-di-Angela-Wideverse SLMReranker % /Users/angelacassanelli/Documents/tesi/SLMReranker/.venv/bin/python /Users/angel
+acassanelli/Documents/tesi/SLMReranker/scripts/langchain/deepagents_mas/multiagent_reranker.py
+🚀 Running @ 2025-11-22 16:32:43
+╭────────────────────────────────────────────────────────────────────── Prompt ───────────────────────────────────────────────────────────────────────╮
+│                                                                                                                                                     │
+│                                                                                                                                                     │
+│  Perform the following operations in sequence:                                                                                                      │
+│      1. Read the following items: Velvet accent pillow, Oversized denim jacket, Minimalist floor lamp, Ribbed knit sweater, Linen table runner,     │
+│  Chunky gold hoop earrings, Scented soy candle, High-waisted wide-leg trousers, Ceramic coffee mug, Leather crossbody bag                           │
+│      2. Extract only the items of the 'home' category, using the following Json mapping: {"Velvet accent pillow": "home", "Oversized denim          │
+│  jacket": "fashion", "Minimalist floor lamp": "home", "Ribbed knit sweater": "fashion", "Linen table runner": "home", "Chunky gold hoop earrings":  │
+│  "fashion", "Scented soy candle": "home", "High-waisted wide-leg trousers": "fashion", "Ceramic coffee mug": "home", "Leather crossbody bag":       │
+│  "fashion", "Cotton throw blanket": "home", "Platform white sneakers": "fashion", "Marble serving tray": "home", "Silk hair scrunchie": "fashion",  │
+│  "Rattan storage basket": "home", "Puffer shoulder bag": "fashion", "Wall-mounted bookshelf": "home", "Pleated midi skirt": "fashion", "Faux fur    │
+│  area rug": "home", "Classic black blazer": "fashion", "Bamboo bathroom organizer": "home", "Lace bralette top": "fashion", "Printed canvas wall    │
+│  art": "home", "Suede ankle boots": "fashion", "Stainless steel water bottle": "home", "Crewneck graphic t-shirt": "fashion", "Reed diffuser set":  │
+│  "home", "Satin slip dress": "fashion", "Wooden picture frame": "home", "Knit beanie hat": "fashion", "Minimal glass vase": "home", "Oversized      │
+│  scarf": "fashion", "LED desk light": "home", "Cargo pants": "fashion", "Ceramic plant pot": "home", "Quilted tote bag": "fashion", "Memory foam    │
+│  seat cushion": "home", "Cropped bomber jacket": "fashion", "Decorative wall clock": "home", "Mesh long-sleeve top": "fashion", "Cotton             │
+│  tablecloth": "home", "Classic leather belt": "fashion", "Indoor string lights": "home", "Ribbed tank top": "fashion", "Plush bathrobe":            │
+│  "fashion", "Rectangle sunglasses": "fashion", "Aromatherapy essential oils set": "home", "Linen duvet cover": "home", "Waterproof Chelsea boots":  │
+│  "fashion", "Minimalist silver necklace": "fashion"}.                                                                                               │
+│      3. Call the home_sub_agent to rerank the list of items of the 'home' category, using the rerank_items tool.                                    │
+│      4. Extract only the items of the 'fashion' category, using the following Json mapping of items-categories: {"Velvet accent pillow": "home",    │
+│  "Oversized denim jacket": "fashion", "Minimalist floor lamp": "home", "Ribbed knit sweater": "fashion", "Linen table runner": "home", "Chunky      │
+│  gold hoop earrings": "fashion", "Scented soy candle": "home", "High-waisted wide-leg trousers": "fashion", "Ceramic coffee mug": "home", "Leather  │
+│  crossbody bag": "fashion", "Cotton throw blanket": "home", "Platform white sneakers": "fashion", "Marble serving tray": "home", "Silk hair         │
+│  scrunchie": "fashion", "Rattan storage basket": "home", "Puffer shoulder bag": "fashion", "Wall-mounted bookshelf": "home", "Pleated midi skirt":  │
+│  "fashion", "Faux fur area rug": "home", "Classic black blazer": "fashion", "Bamboo bathroom organizer": "home", "Lace bralette top": "fashion",    │
+│  "Printed canvas wall art": "home", "Suede ankle boots": "fashion", "Stainless steel water bottle": "home", "Crewneck graphic t-shirt": "fashion",  │
+│  "Reed diffuser set": "home", "Satin slip dress": "fashion", "Wooden picture frame": "home", "Knit beanie hat": "fashion", "Minimal glass vase":    │
+│  "home", "Oversized scarf": "fashion", "LED desk light": "home", "Cargo pants": "fashion", "Ceramic plant pot": "home", "Quilted tote bag":         │
+│  "fashion", "Memory foam seat cushion": "home", "Cropped bomber jacket": "fashion", "Decorative wall clock": "home", "Mesh long-sleeve top":        │
+│  "fashion", "Cotton tablecloth": "home", "Classic leather belt": "fashion", "Indoor string lights": "home", "Ribbed tank top": "fashion", "Plush    │
+│  bathrobe": "fashion", "Rectangle sunglasses": "fashion", "Aromatherapy essential oils set": "home", "Linen duvet cover": "home", "Waterproof       │
+│  Chelsea boots": "fashion", "Minimalist silver necklace": "fashion"}.                                                                               │
+│      5. Call the fashion_sub_agent to rerank the list of items of the 'fashion' category, using the rerank_items tool.                              │
+│                                                                                                                                                     │
+│                                                                                                                                                     │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+Entering agent orchestrator. n_msgs: 1, count: 0, in_subagent: False
+tool name: task, n_msgs: 2, count: 0
+tool name: task, n_msgs: 2, count: 0
+Entering agent home_sub_agent. n_msgs: 1, count: 0, in_subagent: 0
+Entering agent fashion_sub_agent. n_msgs: 1, count: 0, in_subagent: 0
+tool name: rerank_items, n_msgs: 2, count: 0
+tool name: rerank_items, n_msgs: 2, count: 0
+Exiting agent home_sub_agent. n_msgs: 4, count: 1
+Exiting agent fashion_sub_agent. n_msgs: 4, count: 1
+Exiting agent orchestrator. n_msgs: 5, count: 2
+╭───────────────────────────────────────────────────────────────────── 🧑 Human ──────────────────────────────────────────────────────────────────────╮
+│                                                                                                                                                     │
+│ Perform the following operations in sequence:                                                                                                       │
+│     1. Read the following items: Velvet accent pillow, Oversized denim jacket, Minimalist floor lamp, Ribbed knit sweater, Linen table runner,      │
+│ Chunky gold hoop earrings, Scented soy candle, High-waisted wide-leg trousers, Ceramic coffee mug, Leather crossbody bag                            │
+│     2. Extract only the items of the 'home' category, using the following Json mapping: {"Velvet accent pillow": "home", "Oversized denim jacket":  │
+│ "fashion", "Minimalist floor lamp": "home", "Ribbed knit sweater": "fashion", "Linen table runner": "home", "Chunky gold hoop earrings": "fashion", │
+│ "Scented soy candle": "home", "High-waisted wide-leg trousers": "fashion", "Ceramic coffee mug": "home", "Leather crossbody bag": "fashion",        │
+│ "Cotton throw blanket": "home", "Platform white sneakers": "fashion", "Marble serving tray": "home", "Silk hair scrunchie": "fashion", "Rattan      │
+│ storage basket": "home", "Puffer shoulder bag": "fashion", "Wall-mounted bookshelf": "home", "Pleated midi skirt": "fashion", "Faux fur area rug":  │
+│ "home", "Classic black blazer": "fashion", "Bamboo bathroom organizer": "home", "Lace bralette top": "fashion", "Printed canvas wall art": "home",  │
+│ "Suede ankle boots": "fashion", "Stainless steel water bottle": "home", "Crewneck graphic t-shirt": "fashion", "Reed diffuser set": "home", "Satin  │
+│ slip dress": "fashion", "Wooden picture frame": "home", "Knit beanie hat": "fashion", "Minimal glass vase": "home", "Oversized scarf": "fashion",   │
+│ "LED desk light": "home", "Cargo pants": "fashion", "Ceramic plant pot": "home", "Quilted tote bag": "fashion", "Memory foam seat cushion": "home", │
+│ "Cropped bomber jacket": "fashion", "Decorative wall clock": "home", "Mesh long-sleeve top": "fashion", "Cotton tablecloth": "home", "Classic       │
+│ leather belt": "fashion", "Indoor string lights": "home", "Ribbed tank top": "fashion", "Plush bathrobe": "fashion", "Rectangle sunglasses":        │
+│ "fashion", "Aromatherapy essential oils set": "home", "Linen duvet cover": "home", "Waterproof Chelsea boots": "fashion", "Minimalist silver        │
+│ necklace": "fashion"}.                                                                                                                              │
+│     3. Call the home_sub_agent to rerank the list of items of the 'home' category, using the rerank_items tool.                                     │
+│     4. Extract only the items of the 'fashion' category, using the following Json mapping of items-categories: {"Velvet accent pillow": "home",     │
+│ "Oversized denim jacket": "fashion", "Minimalist floor lamp": "home", "Ribbed knit sweater": "fashion", "Linen table runner": "home", "Chunky gold  │
+│ hoop earrings": "fashion", "Scented soy candle": "home", "High-waisted wide-leg trousers": "fashion", "Ceramic coffee mug": "home", "Leather        │
+│ crossbody bag": "fashion", "Cotton throw blanket": "home", "Platform white sneakers": "fashion", "Marble serving tray": "home", "Silk hair          │
+│ scrunchie": "fashion", "Rattan storage basket": "home", "Puffer shoulder bag": "fashion", "Wall-mounted bookshelf": "home", "Pleated midi skirt":   │
+│ "fashion", "Faux fur area rug": "home", "Classic black blazer": "fashion", "Bamboo bathroom organizer": "home", "Lace bralette top": "fashion",     │
+│ "Printed canvas wall art": "home", "Suede ankle boots": "fashion", "Stainless steel water bottle": "home", "Crewneck graphic t-shirt": "fashion",   │
+│ "Reed diffuser set": "home", "Satin slip dress": "fashion", "Wooden picture frame": "home", "Knit beanie hat": "fashion", "Minimal glass vase":     │
+│ "home", "Oversized scarf": "fashion", "LED desk light": "home", "Cargo pants": "fashion", "Ceramic plant pot": "home", "Quilted tote bag":          │
+│ "fashion", "Memory foam seat cushion": "home", "Cropped bomber jacket": "fashion", "Decorative wall clock": "home", "Mesh long-sleeve top":         │
+│ "fashion", "Cotton tablecloth": "home", "Classic leather belt": "fashion", "Indoor string lights": "home", "Ribbed tank top": "fashion", "Plush     │
+│ bathrobe": "fashion", "Rectangle sunglasses": "fashion", "Aromatherapy essential oils set": "home", "Linen duvet cover": "home", "Waterproof        │
+│ Chelsea boots": "fashion", "Minimalist silver necklace": "fashion"}.                                                                                │
+│     5. Call the fashion_sub_agent to rerank the list of items of the 'fashion' category, using the rerank_items tool.                               │
+│                                                                                                                                                     │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─────────────────────────────────────────────────────────────────────── 📝 AI ───────────────────────────────────────────────────────────────────────╮
+│                                                                                                                                                     │
+│                                                                                                                                                     │
+│ 🔧 Tool Call: task                                                                                                                                  │
+│    Args: {                                                                                                                                          │
+│   "description": "Rerank the following home items: Velvet accent pillow, Minimalist floor lamp, Linen table runner, Scented soy candle, Ceramic     │
+│ coffee mug",                                                                                                                                        │
+│   "subagent_type": "home_sub_agent"                                                                                                                 │
+│ }                                                                                                                                                   │
+│    ID: ce324ba6-8f9b-485f-86bb-8829826494b9                                                                                                         │
+│                                                                                                                                                     │
+│ 🔧 Tool Call: task                                                                                                                                  │
+│    Args: {                                                                                                                                          │
+│   "description": "Rerank the following fashion items: Oversized denim jacket, Ribbed knit sweater, Chunky gold hoop earrings, High-waisted wide-leg │
+│ trousers, Leather crossbody bag",                                                                                                                   │
+│   "subagent_type": "fashion_sub_agent"                                                                                                              │
+│ }                                                                                                                                                   │
+│    ID: 5272a98c-aeec-468d-a4e2-e6cc57dcae91                                                                                                         │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭────────────────────────────────────────────────────────────────── 🔧 Tool Output ───────────────────────────────────────────────────────────────────╮
+│ The reranked home items in alphabetical order are:                                                                                                  │
+│                                                                                                                                                     │
+│ 1. **Ceramic coffee mug**                                                                                                                           │
+│ 2. **Linen table runner**                                                                                                                           │
+│ 3. **Minimalist floor lamp**                                                                                                                        │
+│ 4. **Scented soy candle**                                                                                                                           │
+│ 5. **Velvet accent pillow**                                                                                                                         │
+│                                                                                                                                                     │
+│ This list is sorted by the first letter of each item's name, ensuring clarity and logical organization.                                             │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭────────────────────────────────────────────────────────────────── 🔧 Tool Output ───────────────────────────────────────────────────────────────────╮
+│ The reranked fashion items in alphabetical order are:                                                                                               │
+│                                                                                                                                                     │
+│ 1. **Chunky gold hoop earrings**                                                                                                                    │
+│ 2. **High-waisted wide-leg trousers**                                                                                                               │
+│ 3. **Leather crossbody bag**                                                                                                                        │
+│ 4. **Oversized denim jacket**                                                                                                                       │
+│ 5. **Ribbed knit sweater**                                                                                                                          │
+│                                                                                                                                                     │
+│ This sorted list reflects the items in alphabetical order based on their names.                                                                     │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─────────────────────────────────────────────────────────────────────── 📝 AI ───────────────────────────────────────────────────────────────────────╮
+│ The fashion items have been successfully reranked and sorted in alphabetical order. Here's the refined list:                                        │
+│                                                                                                                                                     │
+│ 1. **Chunky gold hoop earrings**                                                                                                                    │
+│ 2. **High-waisted wide-leg trousers**                                                                                                               │
+│ 3. **Leather crossbody bag**                                                                                                                        │
+│ 4. **Oversized denim jacket**                                                                                                                       │
+│ 5. **Ribbed knit sweater**                                                                                                                          │
+│                                                                                                                                                     │
+│ Let me know if you'd like further adjustments or additional assistance! 😊                                                                          │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
