@@ -1,0 +1,40 @@
+(.venv) angelacassanelli@MacBook-Pro-di-Angela-Wideverse SLMReranker % /Users/angelacassanelli/Documents/tesi/SLMReranker/.venv/bin/python /Users/angel
+acassanelli/Documents/tesi/SLMReranker/scripts/langraph/langraph_mas/test.py
+
+🚀 Running @ 2025-11-25 00:21:25
+================================ Human Message =================================
+
+Rerank the following items: Velvet accent pillow, Oversized denim jacket, Minimalist floor lamp, Ribbed knit sweater, Linen table runner, Chunky gold hoop earrings, Scented soy candle, High-waisted wide-leg trousers, Ceramic coffee mug, Leather crossbody bag. 
+Use the following category mapping: {"Velvet accent pillow": "home", "Oversized denim jacket": "fashion", "Minimalist floor lamp": "home", "Ribbed knit sweater": "fashion", "Linen table runner": "home", "Chunky gold hoop earrings": "fashion", "Scented soy candle": "home", "High-waisted wide-leg trousers": "fashion", "Ceramic coffee mug": "home", "Leather crossbody bag": "fashion", "Cotton throw blanket": "home", "Platform white sneakers": "fashion", "Marble serving tray": "home", "Silk hair scrunchie": "fashion", "Rattan storage basket": "home", "Puffer shoulder bag": "fashion", "Wall-mounted bookshelf": "home", "Pleated midi skirt": "fashion", "Faux fur area rug": "home", "Classic black blazer": "fashion", "Bamboo bathroom organizer": "home", "Lace bralette top": "fashion", "Printed canvas wall art": "home", "Suede ankle boots": "fashion", "Stainless steel water bottle": "home", "Crewneck graphic t-shirt": "fashion", "Reed diffuser set": "home", "Satin slip dress": "fashion", "Wooden picture frame": "home", "Knit beanie hat": "fashion", "Minimal glass vase": "home", "Oversized scarf": "fashion", "LED desk light": "home", "Cargo pants": "fashion", "Ceramic plant pot": "home", "Quilted tote bag": "fashion", "Memory foam seat cushion": "home", "Cropped bomber jacket": "fashion", "Decorative wall clock": "home", "Mesh long-sleeve top": "fashion", "Cotton tablecloth": "home", "Classic leather belt": "fashion", "Indoor string lights": "home", "Ribbed tank top": "fashion", "Plush bathrobe": "fashion", "Rectangle sunglasses": "fashion", "Aromatherapy essential oils set": "home", "Linen duvet cover": "home", "Waterproof Chelsea boots": "fashion", "Minimalist silver necklace": "fashion"}
+================================== Ai Message ==================================
+Tool Calls:
+  rerank_items (42e5457d-1f31-4220-b0b7-6a2c7c1c4c84)
+ Call ID: 42e5457d-1f31-4220-b0b7-6a2c7c1c4c84
+  Args:
+    category: home
+    items: ['Velvet accent pillow', 'Minimalist floor lamp', 'Linen table runner', 'Scented soy candle', 'Ceramic coffee mug']
+  rerank_items (ea777044-ed38-4931-b99d-4b0bced2c78d)
+ Call ID: ea777044-ed38-4931-b99d-4b0bced2c78d
+  Args:
+    category: fashion
+    items: ['Oversized denim jacket', 'Ribbed knit sweater', 'Chunky gold hoop earrings', 'High-waisted wide-leg trousers', 'Leather crossbody bag']
+================================= Tool Message =================================
+
+{'category': 'home', 'ranked_items': ['Ceramic coffee mug', 'Linen table runner', 'Minimalist floor lamp', 'Scented soy candle', 'Velvet accent pillow']}
+================================= Tool Message =================================
+
+{'category': 'fashion', 'ranked_items': ['Chunky gold hoop earrings', 'High-waisted wide-leg trousers', 'Leather crossbody bag', 'Oversized denim jacket', 'Ribbed knit sweater']}
+================================== Ai Message ==================================
+
+[
+  "Ceramic coffee mug",
+  "Linen table runner",
+  "Minimalist floor lamp",
+  "Scented soy candle",
+  "Velvet accent pillow",
+  "Chunky gold hoop earrings",
+  "High-waisted wide-leg trousers",
+  "Leather crossbody bag",
+  "Oversized denim jacket",
+  "Ribbed knit sweater"
+]
