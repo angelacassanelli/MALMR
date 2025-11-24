@@ -1,7 +1,5 @@
 from langchain.tools import tool
 
-from langchain.tools import tool
-
 @tool
 def split_items(items: list[str], mapping: dict[str, str]) -> dict:
     """
