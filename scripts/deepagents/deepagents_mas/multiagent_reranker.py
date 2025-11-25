@@ -7,7 +7,7 @@ from scripts.deepagents.deepagents_mas.utils.utils import format_messages, show_
 from datetime import datetime
 
 
-llm = ChatOllama(model="qwen3:8b", temperature=0)
+llm = ChatOllama(model="qwen3:14b", temperature=0)
 slm = ChatOllama(model="qwen3:1.7b", temperature=0)
 
 home_agent_name = "home-items-reranker"
