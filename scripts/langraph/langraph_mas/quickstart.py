@@ -1,5 +1,6 @@
 import json
 import operator
+import pathlib
 from datetime import datetime
 from typing import Literal
 from typing_extensions import TypedDict, Annotated
@@ -8,7 +9,6 @@ from langchain.agents import create_agent
 from langchain.tools import tool
 from langchain.messages import HumanMessage, SystemMessage, ToolMessage, AnyMessage
 from langgraph.graph import StateGraph, START, END
-from scripts.langraph.langraph_mas.agent_middleware import MASMiddleware
 
 
 # Load input data
@@ -140,6 +140,13 @@ start_time = datetime.now()
 print("🚀 Running @", start_time.strftime("%Y-%m-%d %H:%M:%S"))
 
 agent = graph.compile()
+
+# genera il PNG (bytes)
+png_bytes = agent.get_graph(xray=True).draw_mermaid_png()
+
+# salva su file
+output_path = pathlib.Path("scripts/langraph/langraph_mas/imgs/quickstart.png")
+output_path.write_bytes(png_bytes)
 
 messages = agent.invoke({"messages": [HumanMessage(content=query)]})
 for m in messages["messages"]:
