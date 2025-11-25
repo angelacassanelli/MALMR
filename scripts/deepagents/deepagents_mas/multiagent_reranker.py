@@ -8,7 +8,7 @@ from datetime import datetime
 
 
 llm = ChatOllama(model="qwen3:8b", temperature=0)
-slm = ChatOllama(model="qwen3:4b", temperature=0)
+slm = ChatOllama(model="qwen3:1.7b", temperature=0)
 
 home_agent_name = "home-items-reranker"
 home_agent_description = """Re-reanks items belonging to the home category. 
@@ -50,7 +50,6 @@ orchestrator_agent = create_deep_agent(
 
 print("\n🚀 RUNNING @", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
 
-print(f"\n🔍 QUERY:")
 show_prompt(orchestrator_prompt)
 
 result = orchestrator_agent.invoke(
