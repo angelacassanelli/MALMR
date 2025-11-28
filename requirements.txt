@@ -8,6 +8,16 @@ IPython==8.26.0
 
 # Data Processing
 pandas==2.3.3
+numpy==1.26.0
+jsonlines==4.0.0
+
+# Reranking Baselines
+pyversity==0.1.1
+rerankers==0.10.0
+
+# Embeddings
+sentence-transformers==5.1.2
+torch==2.9.1
 
 # Utilities
 tqdm==4.67.1

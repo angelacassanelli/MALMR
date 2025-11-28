@@ -1,0 +1,67 @@
+(.venv) angelacassanelli@MacBook-Pro-di-Angela-Wideverse SLMReranker % /Users/angelacassanelli/Documents/tesi/SLMReranker/.venv/bin/python /Users/angelacassa
+nelli/Documents/tesi/SLMReranker/scripts/reranking_baselines/baseline_pyversity.py
+Reading data/raw/reviews_5core/Clothing_Shoes_and_Jewelry.jsonl: 52504220lines [02:32, 344398.59lines/s]
+Reading data/raw/reviews_5core/Electronics.jsonl: 39900212lines [01:55, 345790.83lines/s]
+Reading data/raw/reviews_5core/Health_and_Household.jsonl: 23350756lines [01:06, 353636.37lines/s]
+Reading data/raw/reviews_5core/Home_and_Kitchen.jsonl: 59684547lines [02:54, 342062.42lines/s]
+Reading data/raw/reviews_5core/Patio_Lawn_and_Garden.jsonl: 13499867lines [00:39, 344118.92lines/s]
+Reading data/raw/reviews_5core/Tools_and_Home_Improvement.jsonl: 22977058lines [01:06, 347699.69lines/s]
+Reading data/raw/metadata_5core/Clothing_Shoes_and_Jewelry.jsonl: 682331lines [00:06, 100354.41lines/s]
+Reading data/raw/metadata_5core/Electronics.jsonl: 368228lines [00:05, 72641.26lines/s]
+Reading data/raw/metadata_5core/Health_and_Household.jsonl: 184346lines [00:02, 76462.48lines/s]
+Reading data/raw/metadata_5core/Home_and_Kitchen.jsonl: 763636lines [00:10, 71083.51lines/s]
+Reading data/raw/metadata_5core/Patio_Lawn_and_Garden.jsonl: 133447lines [00:01, 72406.43lines/s]
+Reading data/raw/metadata_5core/Tools_and_Home_Improvement.jsonl: 274732lines [00:04, 65351.40lines/s]
+Building embeddings: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████| 100/100 [00:09<00:00, 10.23it/s]
+
+===== TOP 10 ORIGINAL ITEMS =====
+parent_asin  original_score
+ B071RSGDSW        1.808936
+ B00CZE9OI8        1.725164
+ B01HRRX56Y        1.488728
+ B00AOJOTGS        1.483477
+ B08X49FYBZ        1.372053
+ B074JCPS4V        1.292920
+ B00CBR2PYE        1.287565
+ B000CSIAPC        1.287565
+ B00XH5SDCC        1.219875
+ B08LQNMS31        1.186782
+
+===== TOP 10 RERANKED ITEMS | diversity=0 =====
+parent_asin  original_score  diversified_score
+ B071RSGDSW        1.808936           1.808936
+ B00CZE9OI8        1.725164           1.725164
+ B01HRRX56Y        1.488728           1.488728
+ B00AOJOTGS        1.483477           1.483477
+ B08X49FYBZ        1.372053           1.372053
+ B074JCPS4V        1.292920           1.292920
+ B00CBR2PYE        1.287565           1.287565
+ B000CSIAPC        1.287565           1.287565
+ B00XH5SDCC        1.219875           1.219875
+ B08LQNMS31        1.186782           1.186782
+
+===== TOP 10 RERANKED ITEMS | diversity=0.5 =====
+parent_asin  original_score  diversified_score
+ B071RSGDSW        1.808936           0.904468
+ B00CZE9OI8        1.725164           0.659027
+ B01HRRX56Y        1.488728           0.521959
+ B08X49FYBZ        1.372053           0.437618
+ B000CSIAPC        1.287565           0.381606
+ B00AOJOTGS        1.483477           0.361096
+ B07D7FRK7V        1.149501           0.312258
+ B00CBR2PYE        1.287565           0.216616
+ B074JCPS4V        1.292920           0.204455
+ B00XH5SDCC        1.219875           0.203280
+
+===== TOP 10 RERANKED ITEMS | diversity=1 =====
+parent_asin  original_score  diversified_score
+ B071RSGDSW        1.808936           0.000000
+ B00CW809ZO        0.000000          -0.374437
+ B009726N80        1.159347          -0.386242
+ B09RPH4P7K        0.000000          -0.392316
+ B00HJ6OBIK        0.000000          -0.413928
+ B07W6326XP        0.000000          -0.419057
+ B00INY1UXG        0.000000          -0.444483
+ B00V4CSJMY        0.000000          -0.465752
+ B000FLESYI        0.742864          -0.475685
+ B08X49FYBZ        1.372053          -0.482499
