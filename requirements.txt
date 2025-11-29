@@ -14,6 +14,7 @@ jsonlines==4.0.0
 # Reranking Baselines
 pyversity==0.1.1
 rerankers==0.10.0
+rerankers[transformers]
 
 # Embeddings
 sentence-transformers==5.1.2

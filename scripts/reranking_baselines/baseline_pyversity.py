@@ -68,7 +68,7 @@ target_asins = set(user_recs['parent_asin'].unique())
 model = SentenceTransformer('all-mpnet-base-v2')
 
 # Data structures
-item_texts = {asin: [] for asin in target_asins}
+item_reviews = {asin: [] for asin in target_asins}
 item_ratings = {asin: [] for asin in target_asins}
 item_timestamps = {asin: [] for asin in target_asins}
 item_meta = {asin: {} for asin in target_asins}
@@ -84,13 +84,8 @@ for rev_file in sorted(glob.glob(REVIEWS_PATH)):
             asin = review["parent_asin"]
 
             if asin in target_asins:
-
-                full_text = " ".join([
-                    review.get("title", ""),
-                    review.get("text", "")
-                ])
-
-                item_texts[asin].append(full_text)
+                text = " ".join([review.get("title", ""), review.get("text", "")])
+                item_reviews[asin].append(text)
                 item_ratings[asin].append(review.get("rating", 0.0))
                 item_timestamps[asin].append(review.get("timestamp", 0.0))
 
@@ -107,19 +102,16 @@ for meta_file in sorted(glob.glob(METADATA_PATH)):
             asin = obj.get("parent_asin")
 
             if asin in target_asins:
-
                 text_parts = [
                     str(obj.get("title", "")),
                     " ".join(obj.get("description", [])),
                     " ".join(obj.get("features", [])),
                     json.dumps(obj.get("details", {}))
                 ]
-
-                item_texts[asin].append(" ".join(text_parts))
-
-                item_meta[asin]["price"] = float(obj.get("price", 0.0)) if obj.get("price") else 0.0
-                item_meta[asin]["main_category"] = obj.get("main_category", "")
+                item_meta[asin].append(" ".join(text_parts))
                 item_meta[asin]["title"] = obj.get("title", "")  # only for print
+                item_meta[asin]["main_category"] = obj.get("main_category", "")
+                item_meta[asin]["price"] = float(obj.get("price", 0.0)) if obj.get("price") else 0.0
 
                 all_categories.append(obj.get("main_category", ""))
 
@@ -140,7 +132,7 @@ max_timestamp = max([max(ts) for ts in item_timestamps.values() if ts] or [1])
 
 for asin in tqdm(target_asins, desc="Building embeddings"):
 
-    texts = item_texts[asin]
+    texts = item_reviews[asin]
     if texts:
         text_emb = model.encode([" ".join(texts)], convert_to_numpy=True)[0]
     else:

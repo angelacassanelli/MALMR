@@ -1,0 +1,40 @@
+(.venv) angelacassanelli@MacBook-Pro-di-Angela-Wideverse SLMReranker % /Users/angelacassanelli/Documents/tesi/SLMReranker/.venv/bin/
+python /Users/angelacassanelli/Documents/tesi/SLMReranker/scripts/reranking_baselines/baseline_rerankers.py
+Reading data/raw/reviews_5core/Clothing_Shoes_and_Jewelry.jsonl: 52504220it [02:31, 345938.52it/s]
+Reading data/raw/reviews_5core/Electronics.jsonl: 39900212it [01:59, 332807.95it/s]
+Reading data/raw/reviews_5core/Health_and_Household.jsonl: 23350756it [01:07, 344066.56it/s]
+Reading data/raw/reviews_5core/Home_and_Kitchen.jsonl: 59684547it [02:55, 340672.91it/s]
+Reading data/raw/reviews_5core/Patio_Lawn_and_Garden.jsonl: 13499867it [00:39, 339808.41it/s]
+Reading data/raw/reviews_5core/Tools_and_Home_Improvement.jsonl: 22977058it [01:06, 345221.92it/s]
+Reading data/raw/metadata_5core/Clothing_Shoes_and_Jewelry.jsonl: 682331it [00:06, 101007.29it/s]
+Reading data/raw/metadata_5core/Electronics.jsonl: 368228it [00:05, 73575.75it/s]
+Reading data/raw/metadata_5core/Health_and_Household.jsonl: 184346it [00:02, 77331.01it/s]
+Reading data/raw/metadata_5core/Home_and_Kitchen.jsonl: 763636it [00:10, 72108.27it/s]
+Reading data/raw/metadata_5core/Patio_Lawn_and_Garden.jsonl: 133447it [00:01, 73335.30it/s]
+Reading data/raw/metadata_5core/Tools_and_Home_Improvement.jsonl: 274732it [00:04, 65801.28it/s]
+Loading default cross-encoder model for language en
+Warning: Model type could not be auto-mapped with the defaults list. Defaulting to TransformerRanker.
+If your model is NOT intended to be ran as a one-label cross-encoder, please reload it and specify the model_type! Otherwise, you may ignore this warning. You may specify `model_type='cross-encoder'` to suppress this warning in the future.
+Default Model: mixedbread-ai/mxbai-rerank-base-v1
+Loading TransformerRanker model mixedbread-ai/mxbai-rerank-base-v1 (this message can be suppressed by setting verbose=0)
+No device set
+Using device mps
+No dtype set
+Using dtype torch.float32
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loaded model mixedbread-ai/mxbai-rerank-base-v1
+Using device mps.
+Using dtype torch.float32.
+
+⭐ Top 10 reranked items
+parent_asin     score                  category                                                                                                                                                                                            title
+ B07C2QF1T1 -3.515179           All Electronics                                                     D-Planet [8-Pack] LM2596 DC-DC Adjustable Buck Converter 3-40 V to 1.5-35v Step Down Power Supply High Efficiency Voltage Regulator Module …
+ B003F8KUEK -3.795171           All Electronics                                                                                                                                    Optoma BR-PK3AN, Remote Control for the PK201, PK301 & PK301+
+ B006PLD6X6 -3.821767           All Electronics  XBRN Stylus Pen, BIRUGEAR Universal Capacitive Touchscreen Stylus with 3.5mm Adapter Plug for iPhone 6S, 6S Plus, Samsung Galaxy S6 Smartphone and All capacitive Touch Screen Devices - Purple
+ B07ZGH1S28 -4.088020  Tools & Home Improvement                                                                                                                                                  SE Accent Lights with Remote (4 PC.) - FL8827-3
+ B000FLESYI -4.101376         Sports & Outdoors                                                                                                 Garrity L.E.D. Touch Lite Bright 3 Led Battery Operated Lamp, Great for Closets, Attics, Garages
+ B01F8GS7E6 -4.128000 Cell Phones & Accessories                                                                                           Samsung Level U Pro Wireless In-ear Headphones with Noise Cancelling, Microphone, and UHQ Audio, White
+ B000HEC59S -4.139601  Tools & Home Improvement                                                                                                             Heath Zenith SL-6187-C Wireless Door Chime Kit with Brass Finish Tubes, Solid Cherry
+ B0C49HY4SV -4.347194            Camera & Photo Saneen Digital Camera, 4K Cameras for Photography, 44MP Compact Point and Shoot Photography Cameras for Teens, Kids, Elder, Beginners, 16X Digital Zoom, with 32GB SD Card & 2 Batteries - Black
+ B0023RRPE2 -4.423554            Camera & Photo                                                                                                                                                           Manfrotto 1004BAC Master Stand (Black)
+ B09VYRS3J4 -4.444588  Tools & Home Improvement                                                                       Kitch Aroma 3D Wick Grey Acrylic Glass Flameless Candles, Grey Flickering LED Pillar Candles with Remote Control, Set of 2
