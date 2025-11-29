@@ -1,0 +1,67 @@
+(.venv) angelacassanelli@MacBook-Pro-di-Angela-Wideverse SLMReranker % /Users/angelacassanelli/Documents/tesi/SLMReranker/.venv/bin/python /Users/angelacassa
+nelli/Documents/tesi/SLMReranker/scripts/reranking_baselines/baseline_pyversity.py
+Reading data/raw/reviews_5core/Clothing_Shoes_and_Jewelry.jsonl: 52504220lines [02:30, 348753.67lines/s]
+Reading data/raw/reviews_5core/Electronics.jsonl: 39900212lines [01:56, 342537.26lines/s]
+Reading data/raw/reviews_5core/Health_and_Household.jsonl: 23350756lines [01:06, 349220.09lines/s]
+Reading data/raw/reviews_5core/Home_and_Kitchen.jsonl: 59684547lines [02:58, 333941.90lines/s]
+Reading data/raw/reviews_5core/Patio_Lawn_and_Garden.jsonl: 13499867lines [00:39, 340589.89lines/s]
+Reading data/raw/reviews_5core/Tools_and_Home_Improvement.jsonl: 22977058lines [01:08, 335109.48lines/s]
+Reading data/raw/metadata_5core/Clothing_Shoes_and_Jewelry.jsonl: 682331lines [00:06, 100149.46lines/s]
+Reading data/raw/metadata_5core/Electronics.jsonl: 368228lines [00:05, 72410.83lines/s]
+Reading data/raw/metadata_5core/Health_and_Household.jsonl: 184346lines [00:02, 75879.82lines/s]
+Reading data/raw/metadata_5core/Home_and_Kitchen.jsonl: 763636lines [00:10, 71185.19lines/s]
+Reading data/raw/metadata_5core/Patio_Lawn_and_Garden.jsonl: 133447lines [00:01, 72413.38lines/s]
+Reading data/raw/metadata_5core/Tools_and_Home_Improvement.jsonl: 274732lines [00:04, 65324.87lines/s]
+Building embeddings: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████| 100/100 [00:10<00:00,  9.90it/s]
+
+📌 Top 10 original recommendations
+parent_asin  original_score
+ B071RSGDSW        1.808936
+ B00CZE9OI8        1.725164
+ B01HRRX56Y        1.488728
+ B00AOJOTGS        1.483477
+ B08X49FYBZ        1.372053
+ B074JCPS4V        1.292920
+ B00CBR2PYE        1.287565
+ B000CSIAPC        1.287565
+ B00XH5SDCC        1.219875
+ B08LQNMS31        1.186782
+
+⭐ Top 10 reranked items (diversity=0)
+parent_asin                                                                                                                                       title                 category  original_score  diversified_score
+ B071RSGDSW Bambud In-Ear Earbuds Headphones, Bambud Magnetic Wired Earphones Stereo Noise Cancelling Earphones with Mic and Volume Control (Rose Gold)          All Electronics        1.808936           1.808936
+ B00CZE9OI8                                                                                                       WalterDrake Deviled Egg Tray With Lid              Amazon Home        1.725164           1.725164
+ B01HRRX56Y                                                                   UDIY Women's Athletic Sport Wear Workout Skirt Skorts 2 in 1 Skirts White           AMAZON FASHION        1.488728           1.488728
+ B00AOJOTGS                                                                                      Coolaroo Premium Shade Sail Kit, (17'9" Square), Stone              Amazon Home        1.483477           1.483477
+ B08X49FYBZ                      Jingchengmei 1U Rack Mount Blank Panel for 19-inch Server Rack Enclosure or Network Cabinet, Disassembled, Black(ABPA)                Computers        1.372053           1.372053
+ B074JCPS4V                                                                   Amazon Brand - Mae Women's Seamless Plunge Lounge Bralette (for A-C cups)           AMAZON FASHION        1.292920           1.292920
+ B00CBR2PYE                                                                                                                 TheLees Men's Modern/Fitted           AMAZON FASHION        1.287565           1.287565
+ B000CSIAPC                                                                              Flambeau 6530US Scenic Decor Series Mailbox, American Flag USA Tools & Home Improvement        1.287565           1.287565
+ B00XH5SDCC                        onlyfire BBQ Gas Grill Replacement Porcelain Steel Flavorizer Bars/Heat Plate for Weber 7539, 24 1/2 Inches (5-Pack)              Amazon Home        1.219875           1.219875
+ B08LQNMS31                         ROYALHOUSE Premium Bamboo Expandable Drawer Organizer, Adjustable Cutlery Tray, Utensil Holder, Wood Drawer Divider Tools & Home Improvement        1.186782           1.186782
+
+⭐ Top 10 reranked items (diversity=0.5)
+parent_asin                                                                                                                                       title                 category  original_score  diversified_score
+ B071RSGDSW Bambud In-Ear Earbuds Headphones, Bambud Magnetic Wired Earphones Stereo Noise Cancelling Earphones with Mic and Volume Control (Rose Gold)          All Electronics        1.808936           0.904468
+ B00CZE9OI8                                                                                                       WalterDrake Deviled Egg Tray With Lid              Amazon Home        1.725164           0.659027
+ B01HRRX56Y                                                                   UDIY Women's Athletic Sport Wear Workout Skirt Skorts 2 in 1 Skirts White           AMAZON FASHION        1.488728           0.521959
+ B08X49FYBZ                      Jingchengmei 1U Rack Mount Blank Panel for 19-inch Server Rack Enclosure or Network Cabinet, Disassembled, Black(ABPA)                Computers        1.372053           0.437618
+ B000CSIAPC                                                                              Flambeau 6530US Scenic Decor Series Mailbox, American Flag USA Tools & Home Improvement        1.287565           0.381606
+ B00AOJOTGS                                                                                      Coolaroo Premium Shade Sail Kit, (17'9" Square), Stone              Amazon Home        1.483477           0.361096
+ B07D7FRK7V                                  Caltric 2 Spindle Assembly Compatible With Husqvarna Ayp Craftsman Dixon Mower 285-585 532187292 587819701               Automotive        1.149501           0.312258
+ B00CBR2PYE                                                                                                                 TheLees Men's Modern/Fitted           AMAZON FASHION        1.287565           0.216616
+ B074JCPS4V                                                                   Amazon Brand - Mae Women's Seamless Plunge Lounge Bralette (for A-C cups)           AMAZON FASHION        1.292920           0.204455
+ B00XH5SDCC                        onlyfire BBQ Gas Grill Replacement Porcelain Steel Flavorizer Bars/Heat Plate for Weber 7539, 24 1/2 Inches (5-Pack)              Amazon Home        1.219875           0.203280
+
+⭐ Top 10 reranked items (diversity=1)
+parent_asin                                                                                                                                                                                               title                 category  original_score  diversified_score
+ B071RSGDSW                                                         Bambud In-Ear Earbuds Headphones, Bambud Magnetic Wired Earphones Stereo Noise Cancelling Earphones with Mic and Volume Control (Rose Gold)          All Electronics        1.808936           0.000000
+ B00CW809ZO                                                                                                                                                                                       Preval 2 Pack Tools & Home Improvement        0.000000          -0.374437
+ B009726N80                                                                                                                                                       Birds Choice LCNUT 2-Cup Peanut Feeder, beige              Amazon Home        1.159347          -0.386242
+ B09RPH4P7K                                                                                                                                                                           Remikstyt womens Longline           AMAZON FASHION        0.000000          -0.392316
+ B00HJ6OBIK                                                                                                                                                        Camco 43544 Bamboo Cutting Board with Handle               Automotive        0.000000          -0.413928
+ B07W6326XP iRobot Braava Jet m6 (6110) Ultimate Robot Mop- Wi-Fi Connected, Precision Jet Spray, Smart Mapping, Works with Alexa, Ideal for Multiple Rooms, Recharges and Resumes (+7 Extra Dry Sweeping Pads)           Camera & Photo        0.000000          -0.419057
+ B00INY1UXG                                                                                 General Pump DHR50150D 3/8" x 150' Steel Hose Reel with Swivel Arm, Mounting Bracket and 3' Pigtail, 5000 PSI,black  Industrial & Scientific        0.000000          -0.444483
+ B00V4CSJMY                                                                                                    Nature's Bounty, Vitamin C + Zinc, Supports Immune Health, Vitamin Supplement, 60 mg, 60 Tablets   Health & Personal Care        0.000000          -0.465752
+ B000FLESYI                                                                                                    Garrity L.E.D. Touch Lite Bright 3 Led Battery Operated Lamp, Great for Closets, Attics, Garages        Sports & Outdoors        0.742864          -0.475685
+ B08X49FYBZ                                                                              Jingchengmei 1U Rack Mount Blank Panel for 19-inch Server Rack Enclosure or Network Cabinet, Disassembled, Black(ABPA)                Computers        1.372053          -0.482499
