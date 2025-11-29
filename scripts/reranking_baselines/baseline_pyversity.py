@@ -42,7 +42,7 @@ def rerank_and_print(user_recs, embeddings, scores, diversity, top_n=10):
     
     print(f"\n⭐ Top {top_n} reranked items (diversity={diversity})")
     print(
-        reranked.head(top_n)[["parent_asin","title","category","score","diversified_score"]]
+        reranked.head(top_n)[["parent_asin", "score", "diversified_score", "category", "title"]]
         .rename(columns={"score":"original_score"})
         .to_string(index=False)
     )
