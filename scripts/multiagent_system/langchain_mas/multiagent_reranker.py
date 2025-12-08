@@ -25,7 +25,7 @@ home_agent_prompt = (
 )
 
 home_agent = create_agent(
-    model=ChatOllama(model="qwen3:1.7b", temperature=0),
+    model=ChatOllama(model="qwen3:4b-instruct", temperature=0),
     tools=[rerank_items],
     system_prompt=home_agent_prompt,
 )
@@ -38,7 +38,7 @@ fashion_agent_prompt = (
 )
 
 fashion_agent = create_agent(
-    model=ChatOllama(model="qwen3:1.7b", temperature=0),
+    model=ChatOllama(model="qwen3:4b-instruct", temperature=0),
     tools=[rerank_items],
     system_prompt=fashion_agent_prompt,
 )
@@ -105,19 +105,19 @@ orchestrator_prompt = """
 """
 
 orchestrator = create_agent(
-    model=ChatOllama(model="qwen3:4b", temperature=0),
+    model=ChatOllama(model="qwen2.5:7b-instruct", temperature=0),
     system_prompt=orchestrator_prompt,
     tools=[home_rerank, fashion_rerank],
 )
 
 # Query
 
-with open("scripts/langchain/data/items-10.txt", "r") as f:
+with open("data/dummy/items-10.txt", "r") as f:
     items_list = [line.strip() for line in f if line.strip()]
 
 items_str = ", ".join(items_list)
 
-with open("scripts/langchain/data/item_category_mapping.json", "r") as f:
+with open("data/dummy/item_category_mapping.json", "r") as f:
     category_mapping = json.load(f)
 
 mapping_str = json.dumps(category_mapping)

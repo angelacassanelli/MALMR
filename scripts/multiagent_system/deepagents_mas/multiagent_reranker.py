@@ -1,9 +1,9 @@
 from langchain_ollama import ChatOllama
 from deepagents import create_deep_agent
-from scripts.deepagents.deepagents_mas.utils.tools import rerank_items, split_items, merge_reranked_lists
-from scripts.deepagents.deepagents_mas.utils.prompts import home_agent_prompt, fashion_agent_prompt, orchestrator_prompt, orchestrator_query
-from scripts.deepagents.deepagents_mas.utils.agent_middleware import MASMiddleware
-from scripts.deepagents.deepagents_mas.utils.utils import format_messages, show_prompt
+from scripts.multiagent_system.deepagents_mas.utils.tools import rerank_items, split_items, merge_reranked_lists
+from scripts.multiagent_system.deepagents_mas.utils.prompts import home_agent_prompt, fashion_agent_prompt, orchestrator_prompt, orchestrator_query
+from scripts.multiagent_system.deepagents_mas.utils.agent_middleware import MASMiddleware
+from scripts.multiagent_system.deepagents_mas.utils.utils import format_messages, show_prompt
 from datetime import datetime
 
 

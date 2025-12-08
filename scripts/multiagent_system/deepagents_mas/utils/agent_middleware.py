@@ -2,7 +2,7 @@ from langchain_core.messages import ToolMessage
 from langchain.agents.middleware import AgentMiddleware
 from deepagents.middleware.subagents import SubAgentMiddleware
 from langgraph.types import Command
-from scripts.deepagents.deepagents_mas.utils.agent_state import MASState
+from scripts.multiagent_system.deepagents_mas.utils.agent_state import MASState
 
 class MASMiddleware(AgentMiddleware):
     state_schema = MASState

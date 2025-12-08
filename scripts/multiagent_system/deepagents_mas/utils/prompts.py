@@ -1,9 +1,9 @@
 import json
 
-with open("scripts/deepagents/data/items-6.txt", "r") as f:
+with open("data/dummy/items-10.txt", "r") as f:
     items_list = [line.strip() for line in f if line.strip()]
 
-with open("scripts/deepagents/data/item_category_mapping-6.json", "r") as f:
+with open("data/dummy/item_category_mapping.json", "r") as f:
     category_mapping = json.load(f)
 
 items_str = ", ".join(items_list)
