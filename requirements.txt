@@ -6,6 +6,11 @@ deepagents==0.2.7
 rich==14.2.0
 IPython==8.26.0
 
+# RAG
+langchain-text-splitters==1.0.0
+langchain-community==0.4.1
+bs4==0.0.2
+
 # Data Processing
 pandas==2.3.3
 numpy==1.26.0
