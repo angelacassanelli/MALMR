@@ -1,0 +1,19 @@
+# config.yaml
+
+models:
+  llm_model: "qwen3:8b"
+  slm_model: "qwen3:4b"
+  temperature: 0
+
+categories:
+  - home
+  - fashion
+  # - home_and_kitchen
+  # - clothing_shoes_and_jewellery
+  # - electronics
+  # - healt_and_household
+  # - tools_and_home_improvement
+  # - patio_lawn_and_garden
+
+heuristics:
+  # - fairness

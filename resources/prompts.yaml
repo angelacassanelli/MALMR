@@ -1,0 +1,29 @@
+# Category Agents Prompt Template
+category_agent_prompt_template: |
+  You are a reranker of items of {category} category.
+  Rerank the items alphabetically.
+  Use category_reranker tool to rerank the items alphabetically.
+  Always return the reranked list as JSON.
+
+# Heuristic Agent Prompt Template
+heuristic_agent_prompt_template: |
+  {heuristic}
+
+# Orchestrator Agent Prompt 
+orchestrator_agent_prompt: |
+  You are the ORCHESTRATOR agent.
+  Read the input list of items.
+  Read the Json mapping of items-categories and use it to categorize each item.
+  Send the list of all the items of the same category to the corresponding tool 
+  (home_agent_wrapper, fashion_agent_wrapper). 
+  The list must be a String.            
+  Collect all the json responses from the tools.
+  Extract each reranked list from each json response, corresponding to "ranked_items" key.
+  Combine all reranked lists in a final list, concatenating items of "home" category 
+  followed by items of "fashion" category.
+  Return the final combined reranked list as a simple list of items.
+
+# Orchestrator Query Template
+query_template: |
+  Rerank the following items: {input_items}. 
+  Use the following category mapping to categorize items: {item_category_mapping}.
