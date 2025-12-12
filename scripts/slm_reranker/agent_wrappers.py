@@ -22,19 +22,19 @@ def create_agent_wrappers(specialist_agents: dict) -> list:
                 if isinstance(request, list):
                     request = ", ".join(request)
                 try:
-                    print(f"🤖 Invoking {agent_name} with request: {request}")
+                    print(f"\n🤖 Invoking {agent_name} with request: {request}")
                     result = agent.invoke({
                         "messages": [{"role": "user", "content": request}]
                     })
                     return result["messages"][-1].text
                 except Exception as e:
-                    return f"❌ Error invoking {agent.name}: {e}"
+                    return f"\n❌ Error invoking {agent.name}: {e}"
 
             return _tool
 
         t = make_tool(agent)
         t.__name__ = tool_name
-        print(f"🛠️ Wrapper Tool created: {tool_name}")
+        print(f"✅ Wrapper Tool created: {tool_name}")
         specialist_tools.append(t)
 
     return specialist_tools

@@ -25,5 +25,5 @@ orchestrator_agent_prompt: |
 
 # Orchestrator Query Template
 query_template: |
-  Rerank the following items: {input_items}. 
-  Use the following category mapping to categorize items: {item_category_mapping}.
+  Rerank the following items: {items}. 
+  Use the following category mapping to categorize items: {mapping}.

@@ -1,19 +1,27 @@
 # config.yaml
 
+data:
+  recommendations:
+    recommendations_method: "itemknn"   # can be "itemknn" or "bprmf"
+    itemknn_path: data/recommendations/new/ItemKNN.tsv
+    bprmf_path: "data/recommendations/new/BPRMFBatch.tsv"
+
+  mapping_path: "data/dummy/item_category_mapping.json"
+
 models:
   llm_model: "qwen3:8b"
   slm_model: "qwen3:4b"
   temperature: 0
 
 categories:
-  - home
-  - fashion
-  # - home_and_kitchen
-  # - clothing_shoes_and_jewellery
-  # - electronics
-  # - healt_and_household
-  # - tools_and_home_improvement
-  # - patio_lawn_and_garden
+  - home_and_kitchen
+  - clothing_shoes_and_jewellery
+  - electronics
+  - healt_and_household
+  - tools_and_home_improvement
+  - patio_lawn_and_garden
 
 heuristics:
-  # - fairness
+  - fairness
+
+n_users: 5
