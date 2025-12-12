@@ -1,5 +1,6 @@
 import json, yaml
 from pathlib import Path
+from collections import defaultdict
 from langchain.tools import tool
 
 WORKING_DIR = Path(__file__).resolve().parent  # slm_reranker
@@ -65,9 +66,50 @@ def dispatcher(items: list[str]) -> dict:
 
 
 @tool
-def merger():
-    """Merger tool placeholder."""
-    return
+def merger(lists: list[list[str]], reward_type: str = "inverse") -> list[str]:
+    """
+    Merge multiple ranked lists into a single ranked list using positional rewards.
+
+    Each item receives a score equal to the sum of its positional rewards
+    across all lists in which it appears.
+
+    Positional reward (default):
+        position 1 -> 1
+        position 2 -> 1/2
+        position 3 -> 1/3
+        ...
+
+    Args:
+        lists (list[list[str]]): A list of ranked item lists.
+        reward_type (str): Type of positional reward. Currently supported:
+            - "inverse": reward = 1 / position
+
+    Returns:
+        list[str]: Final merged list of items sorted by descending score.
+    """
+
+    scores = defaultdict(float)
+
+    for ranked_list in lists:
+        for rank, item in enumerate(ranked_list, start=1):
+
+            if reward_type == "inverse":
+                reward = 1 / rank
+            else:
+                raise ValueError(f"⚠️ Unsupported reward_type: {reward_type}")
+
+            scores[item] += reward
+
+    # Sort items by total score (descending)
+    merged_ranking = sorted(
+        scores.items(),
+        key=lambda x: x[1],
+        reverse=True
+    )
+
+    # Return only the ordered item names
+    return [item for item, _ in merged_ranking]
+
 
 ### Specialist agents' tools ###
 

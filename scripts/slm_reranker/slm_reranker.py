@@ -122,7 +122,7 @@ def main():
         agent_wrappers=[t.__name__ for t in agent_wrappers]
     )
 
-    orchestrator_tools = [dispatcher]
+    orchestrator_tools = [dispatcher, merger]
 
     orchestrator_agent = create_orchestrator_agent(
         model=llm,
