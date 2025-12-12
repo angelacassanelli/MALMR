@@ -6,7 +6,7 @@ data:
     itemknn_path: data/recommendations/new/ItemKNN.tsv
     bprmf_path: "data/recommendations/new/BPRMFBatch.tsv"
 
-  mapping_path: "data/dummy/item_category_mapping.json"
+  mapping_path: "data/processed/item_category_mapping.json"
 
 models:
   llm_model: "qwen3:8b"

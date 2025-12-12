@@ -49,7 +49,7 @@ def main():
     n_users = config["n_users"]
     print(f"⏳ Sampling recommendation items from {recommendations_path}...")
     sampled_items = sample_user_items_as_string(recommendations_path, n_users=n_users)
-    print(f"✅ Sampled recommendations for users IDs:  {list(sampled_items.keys())}")
+    print(f"✅ Sampled recommendations for users IDs:  {list(sampled_items.keys())}\n")
 
 
     # Load models
@@ -147,7 +147,7 @@ def main():
             mapping=mapping
         )
 
-        print(f"🔍 Orchestrator Query: {orchestrator_query}\n")
+        # print(f"🔍 Orchestrator Query: {orchestrator_query}\n")
 
         for step in orchestrator_agent.stream({
             "messages": [{"role": "user", "content": orchestrator_query}]
