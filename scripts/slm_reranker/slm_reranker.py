@@ -47,8 +47,9 @@ def main():
     mapping = json.dumps(item_category_mapping)
 
     n_users = config["n_users"]
+    n_items = config["n_items"]
     print(f"⏳ Sampling recommendation items from {recommendations_path}...")
-    sampled_items = sample_user_items_as_string(recommendations_path, n_users=n_users)
+    sampled_items = sample_user_items_as_string(recommendations_path, n_users=n_users, n_items=n_items)
     print(f"✅ Sampled recommendations for users IDs:  {list(sampled_items.keys())}\n")
 
 

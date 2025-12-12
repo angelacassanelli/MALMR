@@ -24,4 +24,6 @@ categories:
 heuristics:
   - fairness
 
-n_users: 5
+n_users: 1
+
+n_items: 10
