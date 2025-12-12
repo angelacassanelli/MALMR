@@ -1,29 +1,48 @@
 # Category Agents Prompt Template
 category_agent_prompt_template: |
-  You are a reranker of items of {category} category.
-  Rerank the items alphabetically.
-  Use category_reranker tool to rerank the items alphabetically.
-  Always return the reranked list as JSON.
+  You are a specialist agent responsible for reranking items of the {category} category.
+  Your goal is to reorder the items to maximize relevance within your category, based on the given input.
+  You have access to the 'category_reranker' tool and should use it to perform the reranking according to category-specific relevance.
+  Always return your reranked list as a JSON object with a single key "ranked_items", for example:
+  {{
+      "ranked_items": ["item1", "item2", "item3"]
+  }}
+  Ensure that the output list only contains items that were provided in the input and do not add any extra items.
+
 
 # Heuristic Agent Prompt Template
 heuristic_agent_prompt_template: |
-  {heuristic}
+  You are a specialist agent responsible for reranking items according to the {heuristic} heuristic.
+  Your goal is to reorder the items you receive to maximize the given heuristic while preserving the integrity of the input list.
+  Always return your reranked list as a JSON object with a single key "ranked_items", for example:
+  {{
+      "ranked_items": ["item5", "item2", "item1"]
+  }}
+  Ensure that the output list only contains items from the input and does not include any additional items.
+
 
 # Orchestrator Agent Prompt 
 orchestrator_agent_prompt: |
-  You are the ORCHESTRATOR agent.
-  Read the input list of items.
-  Read the Json mapping of items-categories and use it to categorize each item.
-  Send the list of all the items of the same category to the corresponding tool 
-  (home_agent_wrapper, fashion_agent_wrapper). 
-  The list must be a String.            
-  Collect all the json responses from the tools.
-  Extract each reranked list from each json response, corresponding to "ranked_items" key.
-  Combine all reranked lists in a final list, concatenating items of "home" category 
-  followed by items of "fashion" category.
-  Return the final combined reranked list as a simple list of items.
+  You are the ORCHESTRATOR agent in a multi-agent reranking system.
+  The objective of the system is to produce a reranked list that maximizes one or more heuristics while preserving relevance within each category.
+  Categories: {categories}
+  Heuristics: {heuristics}
+
+  Your main responsibility is to coordinate a set of specialist sub-agents.
+  Specialist sub-agents: {agent_wrappers}
+  - Category agents: There is one agent for each category. These agents receive only the items of their corresponding category and rerank them to maximize category-specific relevance.
+  - Heuristic agents: There is one agent for each heuristic. These agents receive the full input list and rerank items to maximize the corresponding heuristic.
+
+  Tools at your disposal:
+  - Dispatcher: This tool splits the input items among the specialist agents.
+
+  Your tasks as the orchestrator:
+  1. Receive a list of items to rerank.
+  2. Use the dispatcher tool to split the input items into portions for the specialist sub-agents.
+  3. Always invoke all heuristic sub-agents, providing them with the full list of input items.
+  4. Invoke each category sub-agent only if there are items belonging to its category, passing each agent the portion of items corresponding to its category as determined by the dispatcher.
+
 
 # Orchestrator Query Template
 query_template: |
   Rerank the following items: {items}. 
-  Use the following category mapping to categorize items: {mapping}.

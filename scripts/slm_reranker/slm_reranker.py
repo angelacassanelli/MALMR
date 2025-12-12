@@ -10,7 +10,6 @@ from utils import format_duration, sample_user_items_as_string
 
 WORKING_DIR = Path(__file__).resolve().parent  # slm_reranker
 ROOT_DIR = WORKING_DIR.parent.parent           # SLMRERANKER
-
 CONFIG_PATH = ROOT_DIR / "resources" / "config.yaml"
 PROMPTS_PATH = ROOT_DIR / "resources" / "prompts.yaml"
 
@@ -18,7 +17,7 @@ PROMPTS_PATH = ROOT_DIR / "resources" / "prompts.yaml"
 def main():
     """
     Main script to create specialist agents, wrap them as tools, create the orchestrator agent,
-    and run the orchestrator on a list of items using category mapping.
+    and run the orchestrator on a list of items.
     """
 
     # Load configurations
@@ -37,17 +36,10 @@ def main():
     if method not in method_paths:
         raise ValueError(f"❌ Invalid method '{method}'. Use 'itemknn' or 'bprmf'.")
 
-    mapping_path = ROOT_DIR / data["mapping_path"]
-    recommendations_path = ROOT_DIR / method_paths[method]
-
-    print(f"⏳ Loading item-category mapping from {mapping_path}...")
-    with open(mapping_path, "r") as f:
-        item_category_mapping = json.load(f)
-    print(f"✅ Mapping loaded: {len(item_category_mapping)} entries\n")
-    mapping = json.dumps(item_category_mapping)
-
     n_users = config["n_users"]
     n_items = config["n_items"]
+    
+    recommendations_path = ROOT_DIR / method_paths[method]
     print(f"⏳ Sampling recommendation items from {recommendations_path}...")
     sampled_items = sample_user_items_as_string(recommendations_path, n_users=n_users, n_items=n_items)
     print(f"✅ Sampled recommendations for users IDs:  {list(sampled_items.keys())}\n")
@@ -74,7 +66,7 @@ def main():
 
     category_agent_prompt_template = prompts["category_agent_prompt_template"]
     heuristic_agent_prompt_template = prompts["heuristic_agent_prompt_template"]
-    orchestrator_agent_prompt = prompts["orchestrator_agent_prompt"]
+    orchestrator_agent_prompt_template = prompts["orchestrator_agent_prompt"]
     query_template = prompts["query_template"]
 
     
@@ -91,7 +83,7 @@ def main():
     print("🛠️ Creating specialist agents...")
 
     agent_specs = {c: "category" for c in categories}
-    #agent_specs.update({h: "heuristic" for h in heuristics})
+    agent_specs.update({h: "heuristic" for h in heuristics})
 
     prompt_templates = {
         "category": category_agent_prompt_template,
@@ -124,10 +116,18 @@ def main():
     # Create orchestrator agent
     print("🛠️ Creating orchestrator agent...")
 
+    orchestrator_agent_prompt = orchestrator_agent_prompt_template.format(
+        categories=categories,
+        heuristics=heuristics,
+        agent_wrappers=[t.__name__ for t in agent_wrappers]
+    )
+
+    orchestrator_tools = [dispatcher]
+
     orchestrator_agent = create_orchestrator_agent(
         model=llm,
         system_prompt=orchestrator_agent_prompt,
-        tools=agent_wrappers
+        tools=orchestrator_tools + agent_wrappers
     )
 
     print(f"✅ Orchestrator agent created\n")
@@ -143,10 +143,7 @@ def main():
         print(f"🔍 User {user} (count: {count}): {items}")
 
         # Prepare the query for orchestrator
-        orchestrator_query = query_template.format(
-            items=items,
-            mapping=mapping
-        )
+        orchestrator_query = query_template.format(items=items)
 
         # print(f"🔍 Orchestrator Query: {orchestrator_query}\n")
 
