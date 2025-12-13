@@ -1,6 +1,6 @@
 import json, yaml, random
 from pathlib import Path
-from collections import defaultdict
+from collections import defaultdict, Counter
 from langchain.tools import tool
 
 WORKING_DIR = Path(__file__).resolve().parent  # slm_reranker
@@ -27,15 +27,15 @@ def dispatcher(items: list[str]) -> dict:
     - A category list is created only if at least one input item belongs to that category.
 
     For each category agent:
-    - assigns all items belonging to that category
-    - optionally adds n_random random items from the remaining input items
+    - assigns all items belonging to that category;
+    - optionally adds n_random random items from the remaining input items.
 
-    The full input list is always provided under the key "all_items"
-    for heuristic agents.
+    For the fairness heuristic agent:
+    - assign the most popular items from the input items list.
 
     Returns a dictionary where:
     - Each category key maps to the list of items belonging to that category.
-    - The key "all_items" contains the complete input list, intended for heuristic agents.
+    - The key "Most_Popular" contains the complete input list, intended for heuristic agents.
     """
 
     print("\n🔧 Invoking dispatcher tool...")
@@ -45,6 +45,7 @@ def dispatcher(items: list[str]) -> dict:
         config = yaml.safe_load(f)
 
     n_random = config["n_random"]
+    n_most_popular = config["n_most_popular"]
 
     data = config["data"]
     mapping_path = ROOT_DIR / data["mapping_path"]
@@ -60,7 +61,7 @@ def dispatcher(items: list[str]) -> dict:
     for item in items:
         category = item_category_mapping.get(item)
         if category is None:
-            print(f"⚠️ Item '{item}' has no valid category and will be skipped")
+            print(f"\n⚠️ Item '{item}' has no valid category and will be skipped")
             continue
         category_items.setdefault(category, []).append(item)
 
@@ -80,12 +81,20 @@ def dispatcher(items: list[str]) -> dict:
         result[category] = merged_items
 
         print(
-            f"🔍 Category '{category}': "
+            f"\n🔍 Category '{category}': "
             f"{len(cat_items)} category items + {len(random_items)} random items"
         )
 
-    # Full list for heuristic agents
-    result["all_items"] = items
+    # Popular items list for heuristic agents
+    counter = Counter(items)
+    popular_items = []
+    
+    print(f"\n🔍 Most popular items: ")
+    for item, count in counter.most_common(n_most_popular):
+        popular_items.append(item)
+        print(f"item {item} (frequency {count})")
+
+    result["Most_Popular"] = popular_items 
 
     print(f"\n🔍 Dispatcher output keys: {list(result.keys())}")
 

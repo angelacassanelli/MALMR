@@ -43,7 +43,8 @@ orchestrator_agent_prompt: |
       The agent reranks the received items to maximize category-specific relevance.
 
     - Heuristic agents: one agent per heuristic. Each heuristic agent receives
-      the full input list and reranks all items to maximize the corresponding heuristic.
+      the most popular items from the input items list and reranks all items 
+      to maximize the corresponding heuristic.
 
   Tools at your disposal:
   - Dispatcher:
@@ -62,8 +63,8 @@ orchestrator_agent_prompt: |
 
   1. Receive a list of items to rerank.
   2. Use the Dispatcher tool to split the input items by category.
-  3. Always invoke all heuristic sub-agents, passing each of them the full
-     input list of items.
+  3. Always invoke all heuristic sub-agents, passing the most popular
+     items from the input list of items.
   4. Invoke each category sub-agent only if there are items belonging to
      its category, passing only the items assigned to that category.
   5. Collect all reranked lists returned by the specialist sub-agents
