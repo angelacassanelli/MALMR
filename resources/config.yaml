@@ -25,5 +25,5 @@ heuristics:
   - fairness
 
 n_users: 1
-
 n_items: 3
+n_random: 1

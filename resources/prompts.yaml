@@ -35,11 +35,15 @@ orchestrator_agent_prompt: |
   You coordinate a set of specialist sub-agents, each exposed to you as a tool.
 
   Specialist sub-agents:
-  - Category agents: one agent per category. Each category agent receives only
-    the items belonging to its category and reranks them to maximize
-    category-specific relevance.
-  - Heuristic agents: one agent per heuristic. Each heuristic agent receives
-    the full input list and reranks items to maximize the corresponding heuristic.
+    - Category agents: one agent per category. Each category agent receives:
+        (a) all items from the input list that belong to its category, and
+        (b) optionally, up to n_random additional items sampled at random from the
+            remaining input items that do NOT belong to that category.
+      The purpose of the random items is to provide contextual comparison.
+      The agent reranks the received items to maximize category-specific relevance.
+
+    - Heuristic agents: one agent per heuristic. Each heuristic agent receives
+      the full input list and reranks all items to maximize the corresponding heuristic.
 
   Tools at your disposal:
   - Dispatcher:

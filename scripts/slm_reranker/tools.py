@@ -1,4 +1,4 @@
-import json, yaml
+import json, yaml, random
 from pathlib import Path
 from collections import defaultdict
 from langchain.tools import tool
@@ -23,19 +23,28 @@ def dispatcher(items: list[str]) -> dict:
     It assigns items to category-based sub-agents according to an item-to-category mapping
     and provides the full input list to heuristic sub-agents.
 
-    Lists are created only when needed:
+    Lists are created only when needed.
     - A category list is created only if at least one input item belongs to that category.
-    - The full input list is always included for heuristic agents.
+
+    For each category agent:
+    - assigns all items belonging to that category
+    - optionally adds n_random random items from the remaining input items
+
+    The full input list is always provided under the key "all_items"
+    for heuristic agents.
 
     Returns a dictionary where:
     - Each category key maps to the list of items belonging to that category.
     - The key "all_items" contains the complete input list, intended for heuristic agents.
     """
+
     print("\n🔧 Invoking dispatcher tool...")
 
     # Load configurations
     with open(CONFIG_PATH) as f:
         config = yaml.safe_load(f)
+
+    n_random = config["n_random"]
 
     data = config["data"]
     mapping_path = ROOT_DIR / data["mapping_path"]
@@ -46,21 +55,39 @@ def dispatcher(items: list[str]) -> dict:
 
     print(f"✅ Mapping loaded: {len(item_category_mapping)} entries")
 
-    result = {}
-
-    # Dispatch items into category lists (created only if at least one item exists)
+    # First pass: group items by category
+    category_items = {}
     for item in items:
         category = item_category_mapping.get(item)
         if category is None:
-            print(f"\n⚠️ Item '{item}' has no valid category in mapping and will be skipped")
+            print(f"⚠️ Item '{item}' has no valid category and will be skipped")
             continue
+        category_items.setdefault(category, []).append(item)
 
-        result.setdefault(category, []).append(item)
-        print(f"\n🔍 Assigned item '{item}' to category '{category}'")
+    result = {}
 
-    # Add the full input list under 'all_items'
+    # Second pass: add random items per category
+    for category, cat_items in category_items.items():
+        other_items = [i for i in items if i not in cat_items]
+
+        if n_random > 0 and other_items:
+            k = min(n_random, len(other_items))
+            random_items = random.sample(other_items, k)
+        else:
+            random_items = []
+
+        merged_items = cat_items + random_items
+        result[category] = merged_items
+
+        print(
+            f"🔍 Category '{category}': "
+            f"{len(cat_items)} category items + {len(random_items)} random items"
+        )
+
+    # Full list for heuristic agents
     result["all_items"] = items
-    print(f"🔍 Final result: {result}")
+
+    print(f"\n🔍 Dispatcher output keys: {list(result.keys())}")
 
     return result
 
@@ -87,6 +114,8 @@ def merger(lists: list[list[str]], reward_type: str = "inverse") -> list[str]:
     Returns:
         list[str]: Final merged list of items sorted by descending score.
     """
+
+    print("\n🔧 Invoking merger tool...")
 
     scores = defaultdict(float)
 

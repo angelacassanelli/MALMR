@@ -140,7 +140,7 @@ def main():
     for user, info in sampled_items.items():
         count = info['count']
         items = info['items']
-        print(f"🔍 User {user} (count: {count}): {items}")
+        print(f"🔍 User {user} (items count: {count}): {items}")
 
         # Prepare the query for orchestrator
         orchestrator_query = query_template.format(items=items)
