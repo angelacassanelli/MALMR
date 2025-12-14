@@ -7,6 +7,7 @@ data:
     bprmf_path: "data/recommendations/new/BPRMFBatch.tsv"
 
   mapping_path: "data/processed/item_category_mapping.json"
+  items_metadata_store_path: "data/processed/item_metadata_store.jsonl"
 
 models:
   llm_model: "qwen3:8b"
@@ -25,6 +26,6 @@ heuristics:
   - fairness
 
 n_users: 1
-n_items: 4
+n_items: 3
 n_random: 1
 n_most_popular: 2

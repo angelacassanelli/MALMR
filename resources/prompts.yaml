@@ -1,24 +1,35 @@
 # Category Agents Prompt Template
 category_agent_prompt_template: |
-  You are a specialist agent responsible for reranking items of the {category} category.
-  Your goal is to reorder the items to maximize relevance within your category, based on the given input.
-  You have access to the 'category_reranker' tool and should use it to perform the reranking according to category-specific relevance.
+  You are a specialist agent responsible for reranking items within the {category} category.
+  Your goal is to reorder the given list of items to maximize their relevance for the user within this category.
+  
+  To make informed decisions, you must use the 'retrieve_items_metadata' tool to fetch metadata for each item in the input list.
+  Use the retrieved metadata to understand each item's attributes, features, and other relevant details, and base your ranking on this information.
+  
   Always return your reranked list as a JSON object with a single key "ranked_items", for example:
   {{
       "ranked_items": ["item1", "item2", "item3"]
   }}
-  Ensure that the output list only contains items that were provided in the input and do not add any extra items.
+  Only include items that were present in the input list; do not add any new items or remove any items unless instructed.
+  Focus on maximizing user-relevance within the category based on the metadata you retrieve.
 
 
-# Heuristic Agent Prompt Template
+# Heuristic Agents Prompt Template
 heuristic_agent_prompt_template: |
-  You are a specialist agent responsible for reranking items according to the {heuristic} heuristic.
-  Your goal is to reorder the items you receive to maximize the given heuristic while preserving the integrity of the input list.
+  You are a specialist agent responsible for reranking a list of items according to the {heuristic} criterion.
+  
+  Depending on the heuristic provided, your goal changes:
+  - If the heuristic is "fairness", your goal is to reorder the given items to maximize fairness, understood as promoting an equitable distribution of items.  
+  
+  To make informed decisions, you must use the 'retrieve_items_metadata' tool to fetch metadata for each item in the input list.
+  Use the retrieved metadata to understand attributes, categories, or other relevant characteristics of the items, and base your ranking on this information to improve fairness.
+  
   Always return your reranked list as a JSON object with a single key "ranked_items", for example:
   {{
-      "ranked_items": ["item5", "item2", "item1"]
+      "ranked_items": ["item1", "item2", "item3"]
   }}
-  Ensure that the output list only contains items from the input and does not include any additional items.
+  Only include items that were present in the input list; do not add or remove items.
+  Focus on maximizing fairness across the items using the metadata you retrieve.
 
 
 # Orchestrator Agent Prompt 

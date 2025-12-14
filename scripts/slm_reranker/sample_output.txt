@@ -1,0 +1,176 @@
+(.venv) angelacassanelli@MacBook-Pro-di-Angela-Wideverse SLMReranker % /Users/angelacassanelli/Documents/tesi/SLMReranker/.venv/bin/python /Users/angelacassa
+nelli/Documents/tesi/SLMReranker/scripts/slm_reranker/slm_reranker.py
+⏳ Sampling recommendation items from /Users/angelacassanelli/Documents/tesi/SLMReranker/data/recommendations/new/ItemKNN.tsv...
+✅ Sampled recommendations for users IDs:  ['AGADKXWLAJJ4FGWIDIWAPJL5A6HA']
+
+⏳ Loading models...
+✅ LLM model loaded: qwen3:8b
+✅ SLM model loaded: qwen3:4b
+
+⏳ Loading prompts...
+✅ Prompts loaded
+
+⏳ Loading categories and heuristics...
+✅ Categories loaded: ['home_and_kitchen', 'clothing_shoes_and_jewellery', 'electronics', 'healt_and_household', 'tools_and_home_improvement', 'patio_lawn_and_garden']
+✅ Heuristics loaded: ['fairness']
+
+🛠️ Creating specialist agents...
+✅ Specialist Agents created: ['home_and_kitchen_agent', 'clothing_shoes_and_jewellery_agent', 'electronics_agent', 'healt_and_household_agent', 'tools_and_home_improvement_agent', 'patio_lawn_and_garden_agent', 'fairness_agent']
+
+🛠️ Wrapping specialist agents as tools...
+✅ Wrapper Tool created: home_and_kitchen_agent_wrapper
+✅ Wrapper Tool created: clothing_shoes_and_jewellery_agent_wrapper
+✅ Wrapper Tool created: electronics_agent_wrapper
+✅ Wrapper Tool created: healt_and_household_agent_wrapper
+✅ Wrapper Tool created: tools_and_home_improvement_agent_wrapper
+✅ Wrapper Tool created: patio_lawn_and_garden_agent_wrapper
+✅ Wrapper Tool created: fairness_agent_wrapper
+✅ Specialist Agent-Wrappers created: ['home_and_kitchen_agent_wrapper', 'clothing_shoes_and_jewellery_agent_wrapper', 'electronics_agent_wrapper', 'healt_and_household_agent_wrapper', 'tools_and_home_improvement_agent_wrapper', 'patio_lawn_and_garden_agent_wrapper', 'fairness_agent_wrapper']
+
+🛠️ Creating orchestrator agent...
+✅ Orchestrator agent created
+
+🚀 Running orchestrator @ 2025-12-14 15:53:24...
+
+🔍 User AGADKXWLAJJ4FGWIDIWAPJL5A6HA (items count: 3): B014RQAJVW, B08L6ZNDTQ, B0BGPJG23D
+================================== Ai Message ==================================
+Tool Calls:
+  dispatcher (eeb714be-45f0-4b69-a6ae-f5552d238373)
+ Call ID: eeb714be-45f0-4b69-a6ae-f5552d238373
+  Args:
+    items: ['B014RQAJVW', 'B08L6ZNDTQ', 'B0BGPJG23D']
+
+🔧 Invoking dispatcher tool...
+
+⏳ Loading item-category mapping from /Users/angelacassanelli/Documents/tesi/SLMReranker/data/processed/item_category_mapping.json...
+✅ Mapping loaded: 2439346 entries
+
+🔍 Category 'Clothing_Shoes_and_Jewelry': 2 category items + 1 random items
+
+🔍 Category 'Health_and_Household': 1 category items + 1 random items
+
+🔍 Most popular items: 
+item B014RQAJVW (frequency 1)
+item B08L6ZNDTQ (frequency 1)
+
+🔍 Dispatcher output keys: ['Clothing_Shoes_and_Jewelry', 'Health_and_Household', 'Most_Popular']
+================================= Tool Message =================================
+Name: dispatcher
+
+{"Clothing_Shoes_and_Jewelry": ["B014RQAJVW", "B0BGPJG23D", "B08L6ZNDTQ"], "Health_and_Household": ["B08L6ZNDTQ", "B0BGPJG23D"], "Most_Popular": ["B014RQAJVW", "B08L6ZNDTQ"]}
+================================== Ai Message ==================================
+Tool Calls:
+  fairness_agent_wrapper (e09fcc15-5118-44d4-936a-0ce5e2d9caed)
+ Call ID: e09fcc15-5118-44d4-936a-0ce5e2d9caed
+  Args:
+    request: B014RQAJVW,B08L6ZNDTQ
+  clothing_shoes_and_jewellery_agent_wrapper (038f12e6-622b-4b1a-9758-13704eff5d93)
+ Call ID: 038f12e6-622b-4b1a-9758-13704eff5d93
+  Args:
+    request: B014RQAJVW,B0BGPJG23D,B08L6ZNDTQ
+  healt_and_household_agent_wrapper (5722adba-2a5c-4b49-a58a-5c81ce335581)
+ Call ID: 5722adba-2a5c-4b49-a58a-5c81ce335581
+  Args:
+    request: B08L6ZNDTQ,B0BGPJG23D
+
+🤖 Invoking clothing_shoes_and_jewellery_agent with request: B014RQAJVW,B0BGPJG23D,B08L6ZNDTQ
+
+🤖 Invoking fairness_agent with request: B014RQAJVW,B08L6ZNDTQ
+
+🤖 Invoking healt_and_household_agent with request: B08L6ZNDTQ,B0BGPJG23D
+
+🔧 Invoking retrieve_items_metadata tool...
+
+⏳ Reading items' metadata from /Users/angelacassanelli/Documents/tesi/SLMReranker/data/processed/item_metadata_store.jsonl...
+✅ Metadata retrieval completed.
+
+🔧 Invoking retrieve_items_metadata tool...
+
+⏳ Reading items' metadata from /Users/angelacassanelli/Documents/tesi/SLMReranker/data/processed/item_metadata_store.jsonl...
+✅ Metadata retrieval completed.
+
+🔧 Invoking retrieve_items_metadata tool...
+
+⏳ Reading items' metadata from /Users/angelacassanelli/Documents/tesi/SLMReranker/data/processed/item_metadata_store.jsonl...
+✅ Metadata retrieval completed.
+================================= Tool Message =================================
+Name: clothing_shoes_and_jewellery_agent_wrapper
+
+The items from the input list that belong to the **clothing_shoes_and_jewellery** category are:
+
+1. **B014RQAJVW** (Women's plus size wireless lounge bra) – Directly falls under clothing (specifically lingerie/brass).
+2. **B0BGPJG23D** (Cat ear headbands) – Part of accessories within the broader clothing_shoes_and_jewellery category.
+
+The item **B08L6ZNDTQ** (antifungal cream) belongs to the **Health & Household** category and is excluded from the clothing_shoes_and_jewellery category.
+
+**Reranked list (maximizing relevance within the category):**  
+```json
+["B014RQAJVW", "B0BGPJG23D"]
+```
+================================= Tool Message =================================
+Name: healt_and_household_agent_wrapper
+
+{
+    "ranked_items": [
+        "B08L6ZNDTQ",
+        "B0BGPJG23D"
+    ]
+}
+================================= Tool Message =================================
+Name: fairness_agent_wrapper
+
+The two items provided belong to distinct categories:  
+- **B014RQAJVW** (Comfort Choice Women's Plus Size Wireless Front-Close Lounge Bra) falls under **"AMAZON FASHION"** (main category).  
+- **B08L6ZNDTQ** (Medpride Antifungal Cream) falls under **"Health & Personal Care"** (main category).  
+
+To maximize **fairness**, the goal is to ensure equitable distribution across categories. Since these items belong to **completely different categories**, the list is already fair. However, to align with the requirement of *reranking* and promoting **equitable distribution**, we sort the items by the **alphabetical order of their main categories**.  
+
+- **"AMAZON FASHION"** (starts with **A**) comes before **"Health & Personal Care"** (starts with **H**).  
+
+Thus, the reranked list that maximizes fairness is:  
+**[B014RQAJVW, B08L6ZNDTQ]**  
+
+This order ensures the most equitable distribution of categories while adhering to the problem constraints.
+
+```json
+["B014RQAJVW", "B08L6ZNDTQ"]
+```
+================================== Ai Message ==================================
+Tool Calls:
+  merger (902dc34c-64c3-48a3-a105-a36b4d686ab9)
+ Call ID: 902dc34c-64c3-48a3-a105-a36b4d686ab9
+  Args:
+    lists: [['B014RQAJVW', 'B08L6ZNDTQ'], ['B014RQAJVW', 'B0BGPJG23D'], ['B08L6ZNDTQ', 'B0BGPJG23D']]
+    reward_type: inverse
+
+🔧 Invoking merger tool...
+================================= Tool Message =================================
+Name: merger
+
+["B014RQAJVW", "B08L6ZNDTQ", "B0BGPJG23D"]
+================================== Ai Message ==================================
+
+The final reranked list, optimized for **fairness** and **category relevance**, is:
+
+1. **B014RQAJVW** (Women's plus size wireless lounge bra)  
+   - **Category**: Clothing_Shoes_and_Jewellery  
+   - **Position**: 1st (highest priority due to category fairness and relevance)
+
+2. **B08L6ZNDTQ** (Antifungal Cream)  
+   - **Category**: Health_and_Household  
+   - **Position**: 2nd (fairly distributed across categories)
+
+3. **B0BGPJG23D** (Cat ear headbands)  
+   - **Category**: Clothing_Shoes_and_Jewellery  
+   - **Position**: 3rd (lower priority in merged ranking due to positional rewards)
+
+---
+
+### Key Rationale:
+- **Fairness**: Items are spread across categories (Clothing vs. Health) to avoid overrepresentation.
+- **Relevance**: Clothing items are prioritized within their category, but the merger's positional rewards (inverse) slightly downgraded `B0BGPJG23D` to balance fairness.
+- **Final Order**: Reflects a trade-off between category equity and item-specific relevance.
+✅ Completed user AGADKXWLAJJ4FGWIDIWAPJL5A6HA @ 2025-12-14 16:13:57
+
+⏱️ Total execution time: 20m 33.14s
+🏁 Done @ 2025-12-14 16:13:57

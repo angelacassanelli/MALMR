@@ -152,55 +152,79 @@ def merger(lists: list[list[str]], reward_type: str = "inverse") -> list[str]:
 ### Specialist agents' tools ###
 
 @tool
-def category_reranker(items: list, category: str) -> dict:
+def retrieve_items_metadata(item_ids: list[str]):
     """
-    Reranking Tool: re-order a list of items within a category.
+    Retrieve structured metadata for multiple items from a JSONL item store.
 
-    This tool takes a list of items and re-order them.
-    It returns a dictionary containing the category name and the re-ordered list.
+    This tool takes a list of item IDs and returns the corresponding metadata
+    for each item. If an item ID is not found in the store, the tool indicates
+    that the metadata is missing.
+
+    The store is in JSONL format, so the file is read line by line to avoid
+    loading the entire file into memory.
 
     Args:
-        items (list): The list of items to be re-ordered.
-        category (str): The name of the category the items belong to.
+        item_ids (list[str]): A list of item IDs to retrieve metadata for.
 
     Returns:
-        dict: A dictionary with two keys:
-            - "category": the provided category name
-            - "ranked_items": the list of items re-ordered
+        dict: A dictionary with a single key "items", containing a list of results.
+              Each result is a dictionary with the following keys:
+                  - "item_id" (str): The ID of the item.
+                  - "found" (bool): True if metadata exists for the item, False otherwise.
+                  - "metadata" (dict or None): The item's metadata if found, None if not.
 
     Example:
-        >>> category_reranker(
-        ...     items=["Zebra rug", "Apple candle", "Desk lamp"],
-        ...     category="home"
-        ... )
-        {"category": "home", "ranked_items": ["Apple candle", "Desk lamp", "Zebra rug"]}
+        >>> retrieve_items_metadata(["B0BQ7PNXSM", "B0ABC12345"])
+        {
+            "items": [
+                {
+                    "item_id": "B0BQ7PNXSM",
+                    "found": True,
+                    "metadata": { ... full metadata ... }
+                },
+                {
+                    "item_id": "B0ABC12345",
+                    "found": False,
+                    "metadata": None
+                }
+            ]
+        }
     """
-    ranked = sorted(items)
-    return {"category": category, "ranked_items": ranked}
 
-@tool
-def heuristic_reranker(items: list, heuristic: str) -> dict:
-    """
-    Reranking Tool: re-order a list of items in order to maximize an heuristic.
+    print("\n🔧 Invoking retrieve_items_metadata tool...")
 
-    This tool takes a list of items and re-order them.
-    It returns a dictionary containing the heuristic name and the re-ordered list.
+    # Load configurations
+    with open(CONFIG_PATH) as f:
+        config = yaml.safe_load(f)
 
-    Args:
-        items (list): The list of items to be re-ordered.
-        heuristic (str): The name of the heuristic to maximize.
+    data = config["data"]
+    items_metadata_store_path = ROOT_DIR / data["items_metadata_store_path"]
 
-    Returns:
-        dict: A dictionary with two keys:
-            - "heuristic": the provided heuristic name
-            - "ranked_items": the list of items re-ordered
+    print(f"\n⏳ Reading items' metadata from {items_metadata_store_path}...")
 
-    Example:
-        >>> heuristic_reranker(
-        ...     items=["Zebra rug", "Apple candle", "Desk lamp"],
-        ...     heuristic="fairness"
-        ... )
-        {"heuristic": "fairness", "ranked_items": ["Apple candle", "Desk lamp", "Zebra rug"]}
-    """
-    ranked = sorted(items)
-    return {"heuristic": heuristic, "ranked_items": ranked}
+    # Convert input list to set for faster lookup
+    item_ids_set = set(item_ids)
+    results_dict = {item_id: {"item_id": item_id, "found": False, "metadata": None} 
+                    for item_id in item_ids}
+
+    # Read JSONL line by line
+    with open(items_metadata_store_path, "r", encoding="utf-8") as f:
+        for line in f:
+            try:
+                item = json.loads(line.strip())
+                parent_asin = item.get("parent_asin")
+                if parent_asin in item_ids_set:
+                    results_dict[parent_asin] = {
+                        "item_id": parent_asin,
+                        "found": True,
+                        "metadata": item
+                    }
+            except json.JSONDecodeError:
+                continue
+
+    print(f"✅ Metadata retrieval completed.")
+
+    return {"items": list(results_dict.values())}
+
+#TODO: move files loading at file start (una tantum)
+#TODO: add error handling

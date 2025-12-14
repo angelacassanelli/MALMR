@@ -2,7 +2,7 @@ import json, yaml, time
 from datetime import datetime
 from pathlib import Path
 from langchain_ollama import ChatOllama
-from tools import controller, dispatcher, merger, category_reranker, heuristic_reranker
+from tools import dispatcher, merger, retrieve_items_metadata
 from agents import create_specialist_agents, create_orchestrator_agent
 from agent_wrappers import create_agent_wrappers
 from utils import format_duration, sample_user_items_as_string
@@ -91,8 +91,8 @@ def main():
     }
 
     tool_map = {
-        "category": category_reranker,
-        "heuristic": heuristic_reranker
+        "category": retrieve_items_metadata,
+        "heuristic": retrieve_items_metadata
     }
 
     specialist_agents = create_specialist_agents(
