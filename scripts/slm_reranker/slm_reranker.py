@@ -49,10 +49,13 @@ def main():
     print(f"⏳ Loading models...")
     llm_model = config["models"]["llm_model"]
     slm_model = config["models"]["slm_model"]
+    llm_num_ctx = config["models"]["llm_num_ctx"]
+    slm_num_ctx = config["models"]["slm_num_ctx"]
+    num_predict = config["models"]["num_predict"]
     temperature = config["models"]["temperature"]
 
-    llm = ChatOllama(model=llm_model, temperature=temperature)
-    slm = ChatOllama(model=slm_model, temperature=temperature)
+    llm = ChatOllama(model=llm_model, temperature=temperature, num_ctx=llm_num_ctx, num_predict=num_predict)
+    slm = ChatOllama(model=slm_model, temperature=temperature, num_ctx=slm_num_ctx, num_predict=num_predict)
 
     print(f"✅ LLM model loaded: {llm_model}")
     print(f"✅ SLM model loaded: {slm_model}\n")

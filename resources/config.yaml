@@ -12,6 +12,9 @@ data:
 models:
   llm_model: "qwen3:8b"
   slm_model: "qwen3:4b"
+  llm_num_ctx: 40960 # max: 40960
+  slm_num_ctx: 40960 # max: 262144
+  num_predict: -1
   temperature: 0
 
 categories:
@@ -25,7 +28,7 @@ categories:
 heuristics:
   - fairness
 
-n_users: 1
-n_items: 3
+n_users: 3
+n_items: 8
 n_random: 1
-n_most_popular: 2
+n_most_popular: 5
