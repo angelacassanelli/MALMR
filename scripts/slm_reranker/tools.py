@@ -7,59 +7,81 @@ WORKING_DIR = Path(__file__).resolve().parent  # slm_reranker
 ROOT_DIR = WORKING_DIR.parent.parent           # SLMRERANKER
 CONFIG_PATH = ROOT_DIR / "resources" / "config.yaml"
 
-### Orchestrator tools ###
+# --- Load files --- #
+
+with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+    CONFIG = yaml.safe_load(f)
+
+DATA_CONFIG = CONFIG["data"]
+N_RANDOM = CONFIG.get("n_random", 1)
+N_MOST_POPULAR = CONFIG.get("n_most_popular", 5)
+
+# Item-count mapping
+ITEM_COUNT_MAPPING_PATH = ROOT_DIR /  DATA_CONFIG["item_count_mapping_path"]
+with open(ITEM_COUNT_MAPPING_PATH, "r", encoding="utf-8") as f:
+    ITEM_COUNT_MAPPING = json.load(f)
+print(f"✅ Loaded global item-count mapping: {len(ITEM_COUNT_MAPPING)} entries")
+
+# Item-category mapping
+ITEM_CATEGORY_MAPPING_PATH = ROOT_DIR / DATA_CONFIG["item_category_mapping_path"]
+with open(ITEM_CATEGORY_MAPPING_PATH, "r", encoding="utf-8") as f:
+    ITEM_CATEGORY_MAPPING = json.load(f)
+print(f"✅ Loaded item-category mapping: {len(ITEM_CATEGORY_MAPPING)} entries")
+
+# Item-metadata 
+METADATA_STORE_PATH = ROOT_DIR / DATA_CONFIG["items_metadata_store_path"]
+ITEM_METADATA = {}
+with open(METADATA_STORE_PATH, "r", encoding="utf-8") as f:
+    for line in f:
+        try:
+            item = json.loads(line.strip())
+            parent_asin = item.get("parent_asin")
+            if parent_asin:
+                ITEM_METADATA[parent_asin] = item
+        except json.JSONDecodeError:
+            continue
+print(f"✅ Loaded items metadata: {len(ITEM_METADATA)} entries")
+
+
+# --- Orchestrator tools --- #
 
 @tool
 def controller():
     """Controller tool placeholder."""
     return
 
+
 @tool
 def dispatcher(items: list[str]) -> dict:
     """
-    Dispatch input items to specialist sub-agents.
+    Dispatch input items to specialist sub-agents in a multi-agent reranking system.
 
-    This tool prepares agent-specific input lists for a multi-agent reranking system.
-    It assigns items to category-based sub-agents according to an item-to-category mapping
-    and provides the full input list to heuristic sub-agents.
+    This tool does the following:
 
-    Lists are created only when needed.
-    - A category list is created only if at least one input item belongs to that category.
+    1. Prepares category-specific input lists for category sub-agents using a global
+    item-to-category mapping.
+    2. For each category agent:
+    - Assigns all items that belong to the category.
+    - Optionally adds up to `n_random` additional items randomly sampled from 
+        the remaining items to provide contextual comparison.
+    3. Prepares a "Most_Popular" list for heuristic agents:
+    - Selects the top-N items based on their global occurrence counts in the 
+        dataset (using the global item-count mapping).
+    - Items not present in the global mapping are skipped and logged.
 
-    For each category agent:
-    - assigns all items belonging to that category;
-    - optionally adds n_random random items from the remaining input items.
-
-    For the fairness heuristic agent:
-    - assign the most popular items from the input items list.
-
-    Returns a dictionary where:
-    - Each category key maps to the list of items belonging to that category.
-    - The key "Most_Popular" contains the complete input list, intended for heuristic agents.
+    Returns:
+        dict: A dictionary with:
+            - Each category key mapping to the list of items assigned to that category.
+            - "Most_Popular" key mapping to the top-N globally popular items from 
+            the input list.
     """
 
     print("\n🔧 Invoking dispatcher tool...")
 
-    # Load configurations
-    with open(CONFIG_PATH) as f:
-        config = yaml.safe_load(f)
-
-    n_random = config["n_random"]
-    n_most_popular = config["n_most_popular"]
-
-    data = config["data"]
-    mapping_path = ROOT_DIR / data["mapping_path"]
-
-    print(f"\n⏳ Loading item-category mapping from {mapping_path}...")
-    with open(mapping_path, "r") as f:
-        item_category_mapping = json.load(f)
-
-    print(f"✅ Mapping loaded: {len(item_category_mapping)} entries")
-
     # First pass: group items by category
     category_items = {}
     for item in items:
-        category = item_category_mapping.get(item)
+        category = ITEM_CATEGORY_MAPPING.get(item)
         if category is None:
             print(f"\n⚠️ Item '{item}' has no valid category and will be skipped")
             continue
@@ -71,38 +93,41 @@ def dispatcher(items: list[str]) -> dict:
     for category, cat_items in category_items.items():
         other_items = [i for i in items if i not in cat_items]
 
-        if n_random > 0 and other_items:
-            k = min(n_random, len(other_items))
-            random_items = random.sample(other_items, k)
-        else:
-            random_items = []
-
+        random_items = random.sample(other_items, min(N_RANDOM, len(other_items))) if other_items else []
         merged_items = cat_items + random_items
         result[category] = merged_items
 
-        print(
-            f"\n🔍 Category '{category}': "
-            f"{len(cat_items)} category items + {len(random_items)} random items"
-        )
+        print(f"\n🔍 Category '{category}': {len(cat_items)} category items + {len(random_items)} random items")
 
-    # Popular items list for heuristic agents
-    counter = Counter(items)
-    popular_items = []
+    # Dictionary mapping each input item to its global occurrence count
+    # Only includes items present in the global item-count mapping
+    input_items_global_counts = {}
+
+    for item in items:
+        if item in ITEM_COUNT_MAPPING:
+            input_items_global_counts[item] = ITEM_COUNT_MAPPING[item]
+        else:
+            print(f"⚠️ Item '{item}' skipped: not found in global item-count mapping")
+
+    popular_items = sorted(
+        input_items_global_counts.items(), key=lambda x: x[1], reverse=True
+    )
+
+    popular_items = [item for item, _ in popular_items[:N_MOST_POPULAR]]
+
+    print(f"\n🔍 Most popular items (global count):")
+    for item in popular_items:
+        print(f"    🔸 item {item} (global count: {ITEM_COUNT_MAPPING.get(item, 0)})")
+
+    result["Most_Popular"] = popular_items
     
-    print(f"\n🔍 Most popular items: ")
-    for item, count in counter.most_common(n_most_popular):
-        popular_items.append(item)
-        print(f"item {item} (frequency {count})")
-
-    result["Most_Popular"] = popular_items 
-
     print(f"\n🔍 Dispatcher output keys: {list(result.keys())}")
 
     return result
 
 
 @tool
-def merger(lists: list[list[str]], reward_type: str = "inverse") -> list[str]:
+def merger(lists: list[list[str]], reward_type: str = "positional") -> list[str]:
     """
     Merge multiple ranked lists into a single ranked list using positional rewards.
 
@@ -123,33 +148,22 @@ def merger(lists: list[list[str]], reward_type: str = "inverse") -> list[str]:
     Returns:
         list[str]: Final merged list of items sorted by descending score.
     """
-
     print("\n🔧 Invoking merger tool...")
 
     scores = defaultdict(float)
 
     for ranked_list in lists:
         for rank, item in enumerate(ranked_list, start=1):
-
-            if reward_type == "inverse":
-                reward = 1 / rank
-            else:
-                raise ValueError(f"⚠️ Unsupported reward_type: {reward_type}")
-
+            # if reward_type == "positional":
+            #     reward = 1 / rank
+            # else:
+            #     raise ValueError(f"⚠️ Unsupported reward_type: {reward_type}")
+            reward = 1 / rank
             scores[item] += reward
 
-    # Sort items by total score (descending)
-    merged_ranking = sorted(
-        scores.items(),
-        key=lambda x: x[1],
-        reverse=True
-    )
-
-    # Return only the ordered item names
+    merged_ranking = sorted(scores.items(), key=lambda x: x[1], reverse=True)
     return [item for item, _ in merged_ranking]
 
-
-### Specialist agents' tools ###
 
 @tool
 def retrieve_items_metadata(item_ids: list[str]):
@@ -190,41 +204,16 @@ def retrieve_items_metadata(item_ids: list[str]):
             ]
         }
     """
-
     print("\n🔧 Invoking retrieve_items_metadata tool...")
 
-    # Load configurations
-    with open(CONFIG_PATH) as f:
-        config = yaml.safe_load(f)
+    results = []
+    for item_id in item_ids:
+        if item_id in ITEM_METADATA:
+            print(f"    🔸 item {item_id} found.")
+            results.append({"item_id": item_id, "found": True, "metadata": ITEM_METADATA[item_id]})
+        else:
+            print(f"    🔸 item {item_id} not found.")
+            results.append({"item_id": item_id, "found": False, "metadata": None})
 
-    data = config["data"]
-    items_metadata_store_path = ROOT_DIR / data["items_metadata_store_path"]
-
-    print(f"\n⏳ Reading items' metadata from {items_metadata_store_path}...")
-
-    # Convert input list to set for faster lookup
-    item_ids_set = set(item_ids)
-    results_dict = {item_id: {"item_id": item_id, "found": False, "metadata": None} 
-                    for item_id in item_ids}
-
-    # Read JSONL line by line
-    with open(items_metadata_store_path, "r", encoding="utf-8") as f:
-        for line in f:
-            try:
-                item = json.loads(line.strip())
-                parent_asin = item.get("parent_asin")
-                if parent_asin in item_ids_set:
-                    results_dict[parent_asin] = {
-                        "item_id": parent_asin,
-                        "found": True,
-                        "metadata": item
-                    }
-            except json.JSONDecodeError:
-                continue
-
-    print(f"✅ Metadata retrieval completed.")
-
-    return {"items": list(results_dict.values())}
-
-#TODO: move files loading at file start (una tantum)
-#TODO: add error handling
+    print(f"✅ Metadata retrieval completed for {len(item_ids)} items.")
+    return {"items": results}

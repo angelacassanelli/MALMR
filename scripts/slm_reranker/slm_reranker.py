@@ -40,7 +40,7 @@ def main():
     n_items = config["n_items"]
     
     recommendations_path = ROOT_DIR / method_paths[method]
-    print(f"⏳ Sampling recommendation items from {recommendations_path}...")
+    print(f"\n⏳ Sampling recommendation items from {recommendations_path}...")
     sampled_items = sample_user_items_as_string(recommendations_path, n_users=n_users, n_items=n_items)
     print(f"✅ Sampled recommendations for users IDs:  {list(sampled_items.keys())}\n")
 
@@ -51,11 +51,12 @@ def main():
     slm_model = config["models"]["slm_model"]
     llm_num_ctx = config["models"]["llm_num_ctx"]
     slm_num_ctx = config["models"]["slm_num_ctx"]
-    num_predict = config["models"]["num_predict"]
+    llm_num_predict = config["models"]["llm_num_predict"]
+    slm_num_predict = config["models"]["slm_num_predict"]
     temperature = config["models"]["temperature"]
 
-    llm = ChatOllama(model=llm_model, temperature=temperature, num_ctx=llm_num_ctx, num_predict=num_predict)
-    slm = ChatOllama(model=slm_model, temperature=temperature, num_ctx=slm_num_ctx, num_predict=num_predict)
+    llm = ChatOllama(model=llm_model, temperature=temperature, num_ctx=llm_num_ctx, num_predict=llm_num_predict)
+    slm = ChatOllama(model=slm_model, temperature=temperature, num_ctx=slm_num_ctx, num_predict=slm_num_predict)
 
     print(f"✅ LLM model loaded: {llm_model}")
     print(f"✅ SLM model loaded: {slm_model}\n")
@@ -115,10 +116,7 @@ def main():
 
     print(f"✅ Specialist Agent-Wrappers created: {[t.__name__ for t in agent_wrappers]}\n")
 
-
-    # Create orchestrator agent
-    print("🛠️ Creating orchestrator agent...")
-
+    # Orchestrator params
     orchestrator_agent_prompt = orchestrator_agent_prompt_template.format(
         categories=categories,
         heuristics=heuristics,
@@ -126,15 +124,6 @@ def main():
     )
 
     orchestrator_tools = [dispatcher, merger]
-
-    orchestrator_agent = create_orchestrator_agent(
-        model=llm,
-        system_prompt=orchestrator_agent_prompt,
-        tools=orchestrator_tools + agent_wrappers
-    )
-
-    print(f"✅ Orchestrator agent created\n")
-        
 
     # Execute orchestrator
     start_time = time.time()
@@ -147,8 +136,18 @@ def main():
 
         # Prepare the query for orchestrator
         orchestrator_query = query_template.format(items=items)
-
         # print(f"🔍 Orchestrator Query: {orchestrator_query}\n")
+
+        # Create orchestrator agent
+        print("🛠️ Creating orchestrator agent...")
+        
+        orchestrator_agent = create_orchestrator_agent(
+            model=llm,
+            system_prompt=orchestrator_agent_prompt,
+            tools=orchestrator_tools + agent_wrappers
+        )
+
+        print(f"✅ Orchestrator agent created\n")
 
         for step in orchestrator_agent.stream({
             "messages": [{"role": "user", "content": orchestrator_query}]

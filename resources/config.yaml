@@ -6,15 +6,17 @@ data:
     itemknn_path: data/recommendations/new/ItemKNN.tsv
     bprmf_path: "data/recommendations/new/BPRMFBatch.tsv"
 
-  mapping_path: "data/processed/item_category_mapping.json"
+  item_count_mapping_path: "data/processed/item_count_mapping.json"
+  item_category_mapping_path: "data/processed/item_category_mapping.json"
   items_metadata_store_path: "data/processed/item_metadata_store.jsonl"
 
 models:
   llm_model: "qwen3:8b"
   slm_model: "qwen3:4b"
   llm_num_ctx: 40960 # max: 40960
-  slm_num_ctx: 40960 # max: 262144
-  num_predict: -1
+  slm_num_ctx: 262144 # max: 262144
+  llm_num_predict: 4096
+  slm_num_predict: 40960
   temperature: 0
 
 categories:
@@ -28,7 +30,7 @@ categories:
 heuristics:
   - fairness
 
-n_users: 3
-n_items: 8
+n_users: 5
+n_items: 5
 n_random: 1
-n_most_popular: 5
+n_most_popular: 3

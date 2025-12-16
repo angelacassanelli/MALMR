@@ -18,10 +18,6 @@ def format_duration(seconds: float) -> str:
     return " ".join(parts)
 
 
-import random
-from collections import defaultdict
-from pathlib import Path
-
 def sample_user_items_as_string(file_path, n_users, n_items):
     """
     Sample n_users random users from a TSV file (user, item, rating)
