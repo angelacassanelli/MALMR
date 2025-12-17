@@ -20,6 +20,8 @@ def main():
     and run the orchestrator on a list of items.
     """
 
+    start_time = time.time()
+
     # Load configurations
     with open(CONFIG_PATH) as f:
         config = yaml.safe_load(f) 
@@ -55,13 +57,7 @@ def main():
     slm_num_predict = config["models"]["slm_num_predict"]
     temperature = config["models"]["temperature"]
 
-    llm = ChatOllama(model=llm_model, temperature=temperature, num_ctx=llm_num_ctx, num_predict=llm_num_predict)
-    slm = ChatOllama(model=slm_model, temperature=temperature, num_ctx=slm_num_ctx, num_predict=slm_num_predict)
 
-    print(f"✅ LLM model loaded: {llm_model}")
-    print(f"✅ SLM model loaded: {slm_model}\n")
-
-    
     # Load prompts
     print("⏳ Loading prompts...")
     with open(PROMPTS_PATH, "r") as f:
@@ -99,37 +95,43 @@ def main():
         "heuristic": retrieve_items_metadata
     }
 
-    specialist_agents = create_specialist_agents(
-        agent_specs=agent_specs,
-        model=slm,
-        prompt_templates=prompt_templates,
-        tool_map=tool_map
-    )
-
-    print(f"✅ Specialist Agents created: {list(specialist_agents.keys())}\n")
-
-
-    # Wrap specialist agents as tools
-    print("🛠️ Wrapping specialist agents as tools...")
-
-    agent_wrappers = create_agent_wrappers(specialist_agents)
-
-    print(f"✅ Specialist Agent-Wrappers created: {[t.__name__ for t in agent_wrappers]}\n")
-
-    # Orchestrator params
-    orchestrator_agent_prompt = orchestrator_agent_prompt_template.format(
-        categories=categories,
-        heuristics=heuristics,
-        agent_wrappers=[t.__name__ for t in agent_wrappers]
-    )
-
     orchestrator_tools = [dispatcher, merger]
 
-    # Execute orchestrator
-    start_time = time.time()
-    print(f"🚀 Running orchestrator @ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}...\n")
-
     for user, info in sampled_items.items():
+
+        llm = ChatOllama(model=llm_model, temperature=temperature, num_ctx=llm_num_ctx, num_predict=llm_num_predict)
+        slm = ChatOllama(model=slm_model, temperature=temperature, num_ctx=slm_num_ctx, num_predict=slm_num_predict)
+
+        print(f"✅ LLM model loaded: {llm_model}")
+        print(f"✅ SLM model loaded: {slm_model}\n")
+    
+        specialist_agents = create_specialist_agents(
+            agent_specs=agent_specs,
+            model=slm,
+            prompt_templates=prompt_templates,
+            tool_map=tool_map
+        )
+
+        print(f"✅ Specialist Agents created: {list(specialist_agents.keys())}\n")
+
+
+        # Wrap specialist agents as tools
+        print("🛠️ Wrapping specialist agents as tools...")
+
+        agent_wrappers = create_agent_wrappers(specialist_agents)
+
+        print(f"✅ Specialist Agent-Wrappers created: {[t.__name__ for t in agent_wrappers]}\n")
+
+        # Orchestrator params
+        orchestrator_agent_prompt = orchestrator_agent_prompt_template.format(
+            categories=categories,
+            heuristics=heuristics,
+            agent_wrappers=[t.__name__ for t in agent_wrappers]
+        )
+
+        # Execute orchestrator
+        print(f"🚀 Running orchestrator @ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}...\n")
+
         count = info['count']
         items = info['items']
         print(f"🔍 User {user} (items count: {count}): {items}")

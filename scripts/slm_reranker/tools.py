@@ -7,7 +7,7 @@ WORKING_DIR = Path(__file__).resolve().parent  # slm_reranker
 ROOT_DIR = WORKING_DIR.parent.parent           # SLMRERANKER
 CONFIG_PATH = ROOT_DIR / "resources" / "config.yaml"
 
-# --- Load files --- #
+# Load files
 
 with open(CONFIG_PATH, "r", encoding="utf-8") as f:
     CONFIG = yaml.safe_load(f)
@@ -110,7 +110,7 @@ def dispatcher(items: list[str]) -> dict:
             print(f"⚠️ Item '{item}' skipped: not found in global item-count mapping")
 
     popular_items = sorted(
-        input_items_global_counts.items(), key=lambda x: x[1], reverse=True
+        input_items_global_counts.items(), key=lambda x: x[1], reverse=False
     )
 
     popular_items = [item for item, _ in popular_items[:N_MOST_POPULAR]]
