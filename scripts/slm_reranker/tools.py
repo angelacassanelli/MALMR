@@ -14,7 +14,8 @@ with open(CONFIG_PATH, "r", encoding="utf-8") as f:
 
 DATA_CONFIG = CONFIG["data"]
 N_RANDOM = CONFIG.get("n_random", 1)
-N_MOST_POPULAR = CONFIG.get("n_most_popular", 5)
+N_MOST_POPULAR = CONFIG.get("n_most_popular", 1)
+TOP_N = CONFIG.get("top_n", None)
 
 # Item-count mapping
 ITEM_COUNT_MAPPING_PATH = ROOT_DIR /  DATA_CONFIG["item_count_mapping_path"]
@@ -162,7 +163,9 @@ def merger(lists: list[list[str]], reward_type: str = "positional") -> list[str]
             scores[item] += reward
 
     merged_ranking = sorted(scores.items(), key=lambda x: x[1], reverse=True)
-    return [item for item, _ in merged_ranking]
+    merged_items = [item for item, _ in merged_ranking]
+
+    return merged_items[:TOP_N] if TOP_N is not None else merged_items
 
 
 @tool
