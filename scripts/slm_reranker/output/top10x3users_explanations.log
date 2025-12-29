@@ -1,0 +1,702 @@
+✅ Loaded global item-count mapping: 2439346 entries
+✅ Loaded item-category mapping: 2439346 entries
+✅ Loaded items metadata: 723105 entries
+
+⏳ Sampling recommendation items from /Users/angelacassanelli/Documents/tesi/SLMReranker/data/recommendations/new/ItemKNN.tsv...
+✅ Sampled recommendations for users IDs:  ['AHRKX3X4FEMTOQTNA3UAZCSSPC7Q', 'AEDNVQPPLXYAETU5FSV7AT7KF4OA', 'AHSPQ244D7FBJCOUENLEFYN6IMAQ']
+
+⏳ Loading models...
+⏳ Loading prompts...
+✅ Prompts loaded
+
+⏳ Loading categories and heuristics...
+✅ Categories loaded: ['home_and_kitchen', 'clothing_shoes_and_jewellery', 'electronics', 'healt_and_household', 'tools_and_home_improvement', 'patio_lawn_and_garden']
+✅ Heuristics loaded: ['fairness']
+
+🛠️ Creating specialist agents...
+✅ LLM model loaded: qwen3:8b
+✅ SLM model loaded: qwen3:4b
+
+✅ Specialist Agents created: ['home_and_kitchen_agent', 'clothing_shoes_and_jewellery_agent', 'electronics_agent', 'healt_and_household_agent', 'tools_and_home_improvement_agent', 'patio_lawn_and_garden_agent', 'fairness_agent']
+
+🛠️ Wrapping specialist agents as tools...
+✅ Wrapper Tool created: home_and_kitchen_agent_wrapper
+✅ Wrapper Tool created: clothing_shoes_and_jewellery_agent_wrapper
+✅ Wrapper Tool created: electronics_agent_wrapper
+✅ Wrapper Tool created: healt_and_household_agent_wrapper
+✅ Wrapper Tool created: tools_and_home_improvement_agent_wrapper
+✅ Wrapper Tool created: patio_lawn_and_garden_agent_wrapper
+✅ Wrapper Tool created: fairness_agent_wrapper
+✅ Specialist Agent-Wrappers created: ['home_and_kitchen_agent_wrapper', 'clothing_shoes_and_jewellery_agent_wrapper', 'electronics_agent_wrapper', 'healt_and_household_agent_wrapper', 'tools_and_home_improvement_agent_wrapper', 'patio_lawn_and_garden_agent_wrapper', 'fairness_agent_wrapper']
+
+🚀 Running orchestrator @ 2025-12-26 23:46:32...
+
+🔍 User AHRKX3X4FEMTOQTNA3UAZCSSPC7Q (items count: 10): B09J9XKY9C, B092R4R6QB, B08X2JMM7G, B07L3KJ4YX, B01MU64JBW, B01NCWR2RO, B07HMP4MJP, B083JWMDZ5, B08HCP12D3, B075R28KRS
+🛠️ Creating orchestrator agent...
+✅ Orchestrator agent created
+
+================================== Ai Message ==================================
+Tool Calls:
+  dispatcher (9b2f2f67-0606-488b-97bc-c4a358b59aec)
+ Call ID: 9b2f2f67-0606-488b-97bc-c4a358b59aec
+  Args:
+    items: ['B09J9XKY9C', 'B092R4R6QB', 'B08X2JMM7G', 'B07L3KJ4YX', 'B01MU64JBW', 'B01NCWR2RO', 'B07HMP4MJP', 'B083JWMDZ5', 'B08HCP12D3', 'B075R28KRS']
+
+🔧 Invoking dispatcher tool...
+
+🔍 Category 'Clothing_Shoes_and_Jewelry': 1 category items + 2 random items
+
+🔍 Category 'Home_and_Kitchen': 3 category items + 2 random items
+
+🔍 Category 'Patio_Lawn_and_Garden': 3 category items + 2 random items
+
+🔍 Category 'Tools_and_Home_Improvement': 3 category items + 2 random items
+
+🔍 Most popular items (global count):
+    🔸 item B07HMP4MJP (global count: 5)
+    🔸 item B08HCP12D3 (global count: 5)
+    🔸 item B01NCWR2RO (global count: 6)
+    🔸 item B092R4R6QB (global count: 8)
+    🔸 item B08X2JMM7G (global count: 9)
+
+🔍 Dispatcher output keys: ['Clothing_Shoes_and_Jewelry', 'Home_and_Kitchen', 'Patio_Lawn_and_Garden', 'Tools_and_Home_Improvement', 'Most_Popular']
+================================= Tool Message =================================
+Name: dispatcher
+
+{"Clothing_Shoes_and_Jewelry": ["B09J9XKY9C", "B01MU64JBW", "B07HMP4MJP"], "Home_and_Kitchen": ["B092R4R6QB", "B07L3KJ4YX", "B01NCWR2RO", "B01MU64JBW", "B083JWMDZ5"], "Patio_Lawn_and_Garden": ["B08X2JMM7G", "B01MU64JBW", "B08HCP12D3", "B092R4R6QB", "B083JWMDZ5"], "Tools_and_Home_Improvement": ["B07HMP4MJP", "B083JWMDZ5", "B075R28KRS", "B092R4R6QB", "B08HCP12D3"], "Most_Popular": ["B07HMP4MJP", "B08HCP12D3", "B01NCWR2RO", "B092R4R6QB", "B08X2JMM7G"]}
+================================== Ai Message ==================================
+Tool Calls:
+  clothing_shoes_and_jewellery_agent_wrapper (1948f228-4ac1-4b77-8297-883f7ac20f5f)
+ Call ID: 1948f228-4ac1-4b77-8297-883f7ac20f5f
+  Args:
+    request: B09J9XKY9C,B01MU64JBW,B07HMP4MJP
+  home_and_kitchen_agent_wrapper (56f560b9-e991-400c-81a3-5e85d16b0547)
+ Call ID: 56f560b9-e991-400c-81a3-5e85d16b0547
+  Args:
+    request: B092R4R6QB,B07L3KJ4YX,B01NCWR2RO,B01MU64JBW,B083JWMDZ5
+  patio_lawn_and_garden_agent_wrapper (788e2336-35f9-48b2-8506-0a622b7fea61)
+ Call ID: 788e2336-35f9-48b2-8506-0a622b7fea61
+  Args:
+    request: B08X2JMM7G,B01MU64JBW,B08HCP12D3,B092R4R6QB,B083JWMDZ5
+  tools_and_home_improvement_agent_wrapper (8508a62d-eb6c-4288-a3d0-af2a603a75c5)
+ Call ID: 8508a62d-eb6c-4288-a3d0-af2a603a75c5
+  Args:
+    request: B07HMP4MJP,B083JWMDZ5,B075R28KRS,B092R4R6QB,B08HCP12D3
+  fairness_agent_wrapper (3ada35ef-9841-44f2-9e15-d5b20ff68fc8)
+ Call ID: 3ada35ef-9841-44f2-9e15-d5b20ff68fc8
+  Args:
+    request: B07HMP4MJP,B08HCP12D3,B01NCWR2RO,B092R4R6QB,B08X2JMM7G
+
+🤖 Invoking fairness_agent with request: B07HMP4MJP,B08HCP12D3,B01NCWR2RO,B092R4R6QB,B08X2JMM7G
+
+🤖 Invoking clothing_shoes_and_jewellery_agent with request: B09J9XKY9C,B01MU64JBW,B07HMP4MJP
+
+🤖 Invoking tools_and_home_improvement_agent with request: B07HMP4MJP,B083JWMDZ5,B075R28KRS,B092R4R6QB,B08HCP12D3
+
+🤖 Invoking home_and_kitchen_agent with request: B092R4R6QB,B07L3KJ4YX,B01NCWR2RO,B01MU64JBW,B083JWMDZ5
+
+🤖 Invoking patio_lawn_and_garden_agent with request: B08X2JMM7G,B01MU64JBW,B08HCP12D3,B092R4R6QB,B083JWMDZ5
+
+🔧 Invoking retrieve_items_metadata tool...
+    🔸 item B09J9XKY9C found.
+    🔸 item B01MU64JBW found.
+    🔸 item B07HMP4MJP found.
+✅ Metadata retrieval completed for 3 items.
+
+🔧 Invoking retrieve_items_metadata tool...
+    🔸 item B07HMP4MJP found.
+    🔸 item B08HCP12D3 found.
+    🔸 item B01NCWR2RO found.
+    🔸 item B092R4R6QB found.
+    🔸 item B08X2JMM7G found.
+✅ Metadata retrieval completed for 5 items.
+
+🔧 Invoking retrieve_items_metadata tool...
+    🔸 item B08X2JMM7G found.
+    🔸 item B01MU64JBW found.
+    🔸 item B08HCP12D3 found.
+    🔸 item B092R4R6QB found.
+    🔸 item B083JWMDZ5 found.
+✅ Metadata retrieval completed for 5 items.
+
+🔧 Invoking retrieve_items_metadata tool...
+    🔸 item B07HMP4MJP found.
+    🔸 item B083JWMDZ5 found.
+    🔸 item B075R28KRS found.
+    🔸 item B092R4R6QB found.
+    🔸 item B08HCP12D3 found.
+✅ Metadata retrieval completed for 5 items.
+
+🔧 Invoking retrieve_items_metadata tool...
+    🔸 item B092R4R6QB found.
+    🔸 item B07L3KJ4YX found.
+    🔸 item B01NCWR2RO found.
+    🔸 item B01MU64JBW found.
+    🔸 item B083JWMDZ5 found.
+✅ Metadata retrieval completed for 5 items.
+================================= Tool Message =================================
+Name: clothing_shoes_and_jewellery_agent_wrapper
+
+{
+  "ranked_items": [
+    "B09J9XKY9C",
+    "B01MU64JBW",
+    "B07HMP4MJP"
+  ],
+  "ranking_explanations": {
+    "B09J9XKY9C": "This item is a Michael Kors Women's Necklace categorized under Jewelry and Necklaces within the clothing_shoes_and_jewellery category.",
+    "B01MU64JBW": "This item is a garden potting bench in the Amazon Home category (Patio, Lawn & Garden), unrelated to clothing_shoes_and_jewellery.",
+    "B07HMP4MJP": "This item is an outdoor laser light projector in the Amazon Home category (Outdoor Lighting), unrelated to clothing_shoes_and_jewellery."
+  }
+}
+================================= Tool Message =================================
+Name: fairness_agent_wrapper
+
+{
+  "ranked_items": [
+    "B01NCWR2RO",
+    "B07HMP4MJP",
+    "B092R4R6QB",
+    "B08HCP12D3",
+    "B08X2JMM7G"
+  ],
+  "ranking_explanations": {
+    "B01NCWR2RO": "As a collectible figurine in the Home Décor category (indoor product), it provides a high-rated starting point to ensure equitable distribution by balancing the list with an indoor item before introducing outdoor categories.",
+    "B07HMP4MJP": "This outdoor lighting product is placed second to alternate categories after the first indoor item, promoting equitable distribution by preventing clustering of outdoor items in the early positions.",
+    "B092R4R6QB": "As a kitchen utensil in the Home & Kitchen category (indoor product), it follows the outdoor item to maintain a balanced indoor-outdoor distribution, ensuring no category dominates the initial rankings.",
+    "B08HCP12D3": "This gardening product is positioned fourth to spread outdoor items across the list, contributing to equitable distribution by separating the first outdoor item (position 2) with another indoor item (position 3).",
+    "B08X2JMM7G": "The final outdoor product is placed last to complete the equitable distribution, as the three outdoor items are spread across positions 2, 4, and 5, while the two indoor items occupy positions 1 and 3."
+  }
+}
+================================= Tool Message =================================
+Name: patio_lawn_and_garden_agent_wrapper
+
+{
+  "ranked_items": [
+    "B08HCP12D3",
+    "B08X2JMM7G",
+    "B01MU64JBW",
+    "B083JWMDZ5",
+    "B092R4R6QB"
+  ],
+  "ranking_explanations": {
+    "B08HCP12D3": "Explicitly categorized under 'Patio, Lawn & Garden' with Best Sellers Rank 38913 in the category, indicating strong relevance for gardening.",
+    "B08X2JMM7G": "Categorized under 'Patio, Lawn & Garden' with Best Sellers Rank 77027, relevant for outdoor kitchen storage.",
+    "B01MU64JBW": "Categorized under 'Patio, Lawn & Garden' with Best Sellers Rank 263434, relevant for garden workstations.",
+    "B083JWMDZ5": "Features gardening use for planting bulbs and seedlings, though not explicitly listed in 'Patio, Lawn & Garden' categories.",
+    "B092R4R6QB": "Categorized under 'Home & Kitchen' with no relevance to patio_lawn_and_garden."
+  }
+}
+================================= Tool Message =================================
+Name: tools_and_home_improvement_agent_wrapper
+
+{
+  "ranked_items": [
+    "B083JWMDZ5",
+    "B08HCP12D3",
+    "B075R28KRS",
+    "B07HMP4MJP",
+    "B092R4R6QB"
+  ],
+  "ranking_explanations": {
+    "B083JWMDZ5": "This item is a garden auger drill bit designed for planting bulbs and seedlings, directly falling under the Tools & Home Improvement category with high relevance for home improvement tasks.",
+    "B08HCP12D3": "This plant root growing box is part of the gardening and lawn care subcategory within Tools & Home Improvement, providing a practical solution for plant propagation without damaging the parent plant.",
+    "B075R28KRS": "As a waterproof LED strip light suitable for both indoor and outdoor use, this item is categorized under Tools & Home Improvement's Lighting section, making it highly relevant for home decoration and functional lighting.",
+    "B07HMP4MJP": "This outdoor laser projector light is part of the decorative lighting projectors category within Tools & Home Improvement, featuring weather resistance and IP65 ratings for outdoor use, though it has a lower average rating.",
+    "B092R4R6QB": "This meat injector is categorized under Home & Kitchen products, not Tools & Home Improvement, making it weakly related to the category as it serves kitchen applications rather than home improvement tools."
+  }
+}
+================================= Tool Message =================================
+Name: home_and_kitchen_agent_wrapper
+
+{
+  "ranked_items": [
+    "B07L3KJ4YX",
+    "B092R4R6QB",
+    "B01NCWR2RO",
+    "B01MU64JBW",
+    "B083JWMDZ5"
+  ],
+  "ranking_explanations": {
+    "B07L3KJ4YX": "High relevance kitchen appliance (Electric Pressure Cooker) with strong presence in Home & Kitchen category subcategories.",
+    "B092R4R6QB": "Kitchen utensil for meat preparation, directly relevant to Home & Kitchen category.",
+    "B01NCWR2RO": "Home decor item within Home & Kitchen category but less functionally relevant than kitchen tools.",
+    "B01MU64JBW": "Garden product not in Home & Kitchen category, weakly related due to home gardening use.",
+    "B083JWMDZ5": "Industrial tool with no direct relevance to Home & Kitchen category, falls under Industrial & Scientific."
+  }
+}
+================================== Ai Message ==================================
+Tool Calls:
+  merger (3441a335-301b-4b78-9fcb-01aa96f1c6bc)
+ Call ID: 3441a335-301b-4b78-9fcb-01aa96f1c6bc
+  Args:
+    lists: [['B09J9XKY9C', 'B01MU64JBW', 'B07HMP4MJP'], ['B07L3KJ4YX', 'B092R4R6QB', 'B01NCWR2RO', 'B01MU64JBW', 'B083JWMDZ5'], ['B08HCP12D3', 'B08X2JMM7G', 'B01MU64JBW', 'B083JWMDZ5', 'B092R4R6QB'], ['B083JWMDZ5', 'B08HCP12D3', 'B075R28KRS', 'B07HMP4MJP', 'B092R4R6QB'], ['B01NCWR2RO', 'B07HMP4MJP', 'B092R4R6QB', 'B08HCP12D3', 'B08X2JMM7G']]
+    reward_type: inverse
+
+🔧 Invoking merger tool...
+================================= Tool Message =================================
+Name: merger
+
+["B08HCP12D3", "B083JWMDZ5", "B01NCWR2RO", "B092R4R6QB", "B01MU64JBW"]
+================================== Ai Message ==================================
+
+Here is the final reranked list of items, optimized for fairness and category relevance:
+
+1. **B08HCP12D3**  
+2. **B083JWMDZ5**  
+3. **B01NCWR2RO**  
+4. **B092R4R6QB**  
+5. **B01MU64JBW**  
+
+This order balances category-specific relevance (e.g., home gardening, kitchen tools) while ensuring equitable distribution across categories.
+✅ Completed user AHRKX3X4FEMTOQTNA3UAZCSSPC7Q @ 2025-12-27 18:40:13
+✅ LLM model loaded: qwen3:8b
+✅ SLM model loaded: qwen3:4b
+
+✅ Specialist Agents created: ['home_and_kitchen_agent', 'clothing_shoes_and_jewellery_agent', 'electronics_agent', 'healt_and_household_agent', 'tools_and_home_improvement_agent', 'patio_lawn_and_garden_agent', 'fairness_agent']
+
+🛠️ Wrapping specialist agents as tools...
+✅ Wrapper Tool created: home_and_kitchen_agent_wrapper
+✅ Wrapper Tool created: clothing_shoes_and_jewellery_agent_wrapper
+✅ Wrapper Tool created: electronics_agent_wrapper
+✅ Wrapper Tool created: healt_and_household_agent_wrapper
+✅ Wrapper Tool created: tools_and_home_improvement_agent_wrapper
+✅ Wrapper Tool created: patio_lawn_and_garden_agent_wrapper
+✅ Wrapper Tool created: fairness_agent_wrapper
+✅ Specialist Agent-Wrappers created: ['home_and_kitchen_agent_wrapper', 'clothing_shoes_and_jewellery_agent_wrapper', 'electronics_agent_wrapper', 'healt_and_household_agent_wrapper', 'tools_and_home_improvement_agent_wrapper', 'patio_lawn_and_garden_agent_wrapper', 'fairness_agent_wrapper']
+
+🚀 Running orchestrator @ 2025-12-27 18:40:13...
+
+🔍 User AEDNVQPPLXYAETU5FSV7AT7KF4OA (items count: 10): B0872XP8NT, B09JNFG8TP, B07BH6NZWP, B0BK1V5T7Y, B01HQB4PQ0, B0BXH8L9VR, B07X5Z7N3X, B097JRBB8B, B0BLSNY6NV, B008WQW1ZG
+🛠️ Creating orchestrator agent...
+✅ Orchestrator agent created
+
+================================== Ai Message ==================================
+Tool Calls:
+  dispatcher (fed736e8-3e27-4057-ab82-9c4695325e11)
+ Call ID: fed736e8-3e27-4057-ab82-9c4695325e11
+  Args:
+    items: ['B0872XP8NT', 'B09JNFG8TP', 'B07BH6NZWP', 'B0BK1V5T7Y', 'B01HQB4PQ0', 'B0BXH8L9VR', 'B07X5Z7N3X', 'B097JRBB8B', 'B0BLSNY6NV', 'B008WQW1ZG']
+
+🔧 Invoking dispatcher tool...
+
+🔍 Category 'Electronics': 1 category items + 2 random items
+
+🔍 Category 'Home_and_Kitchen': 5 category items + 2 random items
+
+🔍 Category 'Clothing_Shoes_and_Jewelry': 4 category items + 2 random items
+
+🔍 Most popular items (global count):
+    🔸 item B0872XP8NT (global count: 5)
+    🔸 item B008WQW1ZG (global count: 5)
+    🔸 item B01HQB4PQ0 (global count: 6)
+    🔸 item B0BXH8L9VR (global count: 6)
+    🔸 item B0BLSNY6NV (global count: 6)
+
+🔍 Dispatcher output keys: ['Electronics', 'Home_and_Kitchen', 'Clothing_Shoes_and_Jewelry', 'Most_Popular']
+================================= Tool Message =================================
+Name: dispatcher
+
+{"Electronics": ["B0872XP8NT", "B0BXH8L9VR", "B09JNFG8TP"], "Home_and_Kitchen": ["B09JNFG8TP", "B07BH6NZWP", "B0BK1V5T7Y", "B0BXH8L9VR", "B097JRBB8B", "B0872XP8NT", "B01HQB4PQ0"], "Clothing_Shoes_and_Jewelry": ["B01HQB4PQ0", "B07X5Z7N3X", "B0BLSNY6NV", "B008WQW1ZG", "B09JNFG8TP", "B0BK1V5T7Y"], "Most_Popular": ["B0872XP8NT", "B008WQW1ZG", "B01HQB4PQ0", "B0BXH8L9VR", "B0BLSNY6NV"]}
+================================== Ai Message ==================================
+Tool Calls:
+  electronics_agent_wrapper (646c72ab-f28b-4399-ab80-50ca3f30f5f6)
+ Call ID: 646c72ab-f28b-4399-ab80-50ca3f30f5f6
+  Args:
+    request: B0872XP8NT,B0BXH8L9VR,B09JNFG8TP
+  home_and_kitchen_agent_wrapper (522bdd71-0fbb-4e4f-811d-725c9bbdf567)
+ Call ID: 522bdd71-0fbb-4e4f-811d-725c9bbdf567
+  Args:
+    request: B09JNFG8TP,B07BH6NZWP,B0BK1V5T7Y,B0BXH8L9VR,B097JRBB8B,B0872XP8NT,B01HQB4PQ0
+  clothing_shoes_and_jewellery_agent_wrapper (a74cf53e-4798-458a-a799-a6205bfeea43)
+ Call ID: a74cf53e-4798-458a-a799-a6205bfeea43
+  Args:
+    request: B01HQB4PQ0,B07X5Z7N3X,B0BLSNY6NV,B008WQW1ZG,B09JNFG8TP,B0BK1V5T7Y
+  fairness_agent_wrapper (38cebd56-5f2e-4e0b-ae74-20d680592fd9)
+ Call ID: 38cebd56-5f2e-4e0b-ae74-20d680592fd9
+  Args:
+    request: B0872XP8NT,B008WQW1ZG,B01HQB4PQ0,B0BXH8L9VR,B0BLSNY6NV
+
+🤖 Invoking fairness_agent with request: B0872XP8NT,B008WQW1ZG,B01HQB4PQ0,B0BXH8L9VR,B0BLSNY6NV
+
+🤖 Invoking clothing_shoes_and_jewellery_agent with request: B01HQB4PQ0,B07X5Z7N3X,B0BLSNY6NV,B008WQW1ZG,B09JNFG8TP,B0BK1V5T7Y
+
+🤖 Invoking home_and_kitchen_agent with request: B09JNFG8TP,B07BH6NZWP,B0BK1V5T7Y,B0BXH8L9VR,B097JRBB8B,B0872XP8NT,B01HQB4PQ0
+
+🤖 Invoking electronics_agent with request: B0872XP8NT,B0BXH8L9VR,B09JNFG8TP
+
+🔧 Invoking retrieve_items_metadata tool...
+    🔸 item B0872XP8NT found.
+    🔸 item B008WQW1ZG found.
+    🔸 item B01HQB4PQ0 found.
+    🔸 item B0BXH8L9VR found.
+    🔸 item B0BLSNY6NV found.
+✅ Metadata retrieval completed for 5 items.
+
+🔧 Invoking retrieve_items_metadata tool...
+    🔸 item B01HQB4PQ0 found.
+    🔸 item B07X5Z7N3X found.
+    🔸 item B0BLSNY6NV found.
+    🔸 item B008WQW1ZG found.
+    🔸 item B09JNFG8TP found.
+    🔸 item B0BK1V5T7Y found.
+✅ Metadata retrieval completed for 6 items.
+
+🔧 Invoking retrieve_items_metadata tool...
+    🔸 item B0872XP8NT found.
+    🔸 item B0BXH8L9VR found.
+    🔸 item B09JNFG8TP found.
+✅ Metadata retrieval completed for 3 items.
+
+🔧 Invoking retrieve_items_metadata tool...
+    🔸 item B09JNFG8TP found.
+    🔸 item B07BH6NZWP found.
+    🔸 item B0BK1V5T7Y found.
+    🔸 item B0BXH8L9VR found.
+    🔸 item B097JRBB8B found.
+    🔸 item B0872XP8NT found.
+    🔸 item B01HQB4PQ0 found.
+✅ Metadata retrieval completed for 7 items.
+================================= Tool Message =================================
+Name: fairness_agent_wrapper
+
+{
+  "ranked_items": [
+    "B0872XP8NT",
+    "B008WQW1ZG",
+    "B0BXH8L9VR",
+    "B0BLSNY6NV",
+    "B01HQB4PQ0"
+  ],
+  "ranking_explanations": {
+    "B0872XP8NT": "This item belongs to the Electronics category (specifically Tablet Accessories), which is the only category with a single item. Placing it first ensures early representation of a distinct category, promoting equitable distribution across diverse product types.",
+    "B008WQW1ZG": "This Men's necktie (Clothing category) is ranked second to separate the two Clothing items (Men and Women), as the fairness heuristic requires avoiding clustering. The metadata indicates it's a novelty necktie designed for drummers.",
+    "B0BXH8L9VR": "This home decor item (Artificial Plants & Flowers) is third to introduce a non-Clothing category, ensuring equitable spread across different product categories.",
+    "B0BLSNY6NV": "This Women's jewelry (Earrings) is fourth to diversify the ranking before the final Clothing item, maintaining balanced category representation.",
+    "B01HQB4PQ0": "This Women's sandal (Shoes category) is ranked last to ensure the two Clothing items are separated by at least two other items, maximizing fairness in category distribution."
+  }
+}
+================================= Tool Message =================================
+Name: clothing_shoes_and_jewellery_agent_wrapper
+
+{
+  "ranked_items": [
+    "B01HQB4PQ0",
+    "B07X5Z7N3X",
+    "B0BLSNY6NV",
+    "B008WQW1ZG",
+    "B09JNFG8TP",
+    "B0BK1V5T7Y"
+  ],
+  "ranking_explanations": {
+    "B01HQB4PQ0": "This item is a women's sandal (shoes) with features like foam sole and comfort, directly falling under the clothing_shoes_and_jewellery category.",
+    "B07X5Z7N3X": "This item is a set of neon hoop earrings (jewelry) with a high average rating (4.3) and multiple color options, making it highly relevant within the category.",
+    "B0BLSNY6NV": "This item is a boho beaded tassel earring (jewelry) with eco-friendly materials and a 4.2 average rating, relevant to the jewelry subcategory.",
+    "B008WQW1ZG": "This item is a men's necktie (clothing) with microfiber material and 100% satisfaction guarantee, falling under the clothing subcategory of the category.",
+    "B09JNFG8TP": "This item is a home storage cabinet, not part of the clothing_shoes_and_jewellery category but included as per the requirement to retain all items.",
+    "B0BK1V5T7Y": "This item is a Christmas hand towel, not part of the clothing_shoes_and_jewellery category but included as per the requirement to retain all items."
+  }
+}
+================================= Tool Message =================================
+Name: electronics_agent_wrapper
+
+{
+  "ranked_items": [
+    "B0872XP8NT",
+    "B09JNFG8TP",
+    "B0BXH8L9VR"
+  ],
+  "ranking_explanations": {
+    "B0872XP8NT": "This item is categorized under Electronics and Computers & Accessories, with features for tablet devices (e.g., iPad, Kindle), making it highly relevant to the electronics category.",
+    "B09JNFG8TP": "This item is a home storage cabinet in the Home & Kitchen category, with no electronic features or relevance to electronics, but included as it is part of the input list.",
+    "B0BXH8L9VR": "This item is an artificial plant set in the Home Décor category, with no electronic features or relevance to electronics, but included as it is part of the input list."
+  }
+}
+================================= Tool Message =================================
+Name: home_and_kitchen_agent_wrapper
+
+{
+  "ranked_items": [
+    "B097JRBB8B",
+    "B09JNFG8TP",
+    "B0BK1V5T7Y",
+    "B0BXH8L9VR",
+    "B07BH6NZWP",
+    "B0872XP8NT",
+    "B01HQB4PQ0"
+  ],
+  "ranking_explanations": {
+    "B097JRBB8B": "This item is a kitchen utensil set designed for cooking and baking, made from food-grade silicone and wood handles. It falls under Home & Kitchen and Kitchen & Dining categories, making it highly relevant as a core kitchen tool.",
+    "B09JNFG8TP": "A floor storage cabinet with 1 drawer, 2 doors, and 3 shelves, categorized under Home & Kitchen, Furniture, and Storage Cabinets. It serves multiple rooms (bathroom, living room, etc.) and is a practical home storage solution.",
+    "B0BK1V5T7Y": "Christmas-themed hand towels made of 100% cotton, categorized under Home & Kitchen and Bath. They are functional for bathroom and kitchen use, providing practical home utility.",
+    "B0BXH8L9VR": "Artificial plants for home decor, categorized under Home & Kitchen and Home Décor Products. These items enhance living spaces and are used in various home areas like kitchens, bathrooms, and living rooms.",
+    "B07BH6NZWP": "A vacuum-insulated stainless steel tumbler, categorized under Home & Kitchen and Kitchen & Dining. It is used for beverage storage and is relevant to kitchen and dining areas.",
+    "B0872XP8NT": "This item is a tablet stand designed for electronics, categorized under Electronics. It is unrelated to home_and_kitchen, so it is ranked lower.",
+    "B01HQB4PQ0": "This item is women's sandals from Crocs, categorized under Clothing. It is unrelated to home_and_kitchen, so it is ranked last."
+  }
+}
+================================== Ai Message ==================================
+Tool Calls:
+  merger (705c753e-961d-45a2-a9d3-5ad378fb27a3)
+ Call ID: 705c753e-961d-45a2-a9d3-5ad378fb27a3
+  Args:
+    lists: [['B0872XP8NT', 'B09JNFG8TP', 'B0BXH8L9VR'], ['B097JRBB8B', 'B09JNFG8TP', 'B0BK1V5T7Y', 'B0BXH8L9VR', 'B07BH6NZWP', 'B0872XP8NT', 'B01HQB4PQ0'], ['B01HQB4PQ0', 'B07X5Z7N3X', 'B0BLSNY6NV', 'B008WQW1ZG', 'B09JNFG8TP', 'B0BK1V5T7Y'], ['B0872XP8NT', 'B008WQW1ZG', 'B0BXH8L9VR', 'B0BLSNY6NV', 'B01HQB4PQ0']]
+    reward_type: inverse
+
+🔧 Invoking merger tool...
+================================= Tool Message =================================
+Name: merger
+
+["B0872XP8NT", "B01HQB4PQ0", "B09JNFG8TP", "B097JRBB8B", "B0BXH8L9VR"]
+================================== Ai Message ==================================
+
+The final reranked list, optimized for fairness and category relevance, is:
+
+1. **B0872XP8NT** (Electronics)  
+2. **B01HQB4PQ0** (Clothing)  
+3. **B09JNFG8TP** (Home & Kitchen)  
+4. **B097JRBB8B** (Home & Kitchen)  
+5. **B0BXH8L9VR** (Home & Kitchen)  
+
+This ranking ensures equitable distribution across categories while prioritizing fairness and relevance.
+✅ Completed user AEDNVQPPLXYAETU5FSV7AT7KF4OA @ 2025-12-28 11:15:04
+✅ LLM model loaded: qwen3:8b
+✅ SLM model loaded: qwen3:4b
+
+✅ Specialist Agents created: ['home_and_kitchen_agent', 'clothing_shoes_and_jewellery_agent', 'electronics_agent', 'healt_and_household_agent', 'tools_and_home_improvement_agent', 'patio_lawn_and_garden_agent', 'fairness_agent']
+
+🛠️ Wrapping specialist agents as tools...
+✅ Wrapper Tool created: home_and_kitchen_agent_wrapper
+✅ Wrapper Tool created: clothing_shoes_and_jewellery_agent_wrapper
+✅ Wrapper Tool created: electronics_agent_wrapper
+✅ Wrapper Tool created: healt_and_household_agent_wrapper
+✅ Wrapper Tool created: tools_and_home_improvement_agent_wrapper
+✅ Wrapper Tool created: patio_lawn_and_garden_agent_wrapper
+✅ Wrapper Tool created: fairness_agent_wrapper
+✅ Specialist Agent-Wrappers created: ['home_and_kitchen_agent_wrapper', 'clothing_shoes_and_jewellery_agent_wrapper', 'electronics_agent_wrapper', 'healt_and_household_agent_wrapper', 'tools_and_home_improvement_agent_wrapper', 'patio_lawn_and_garden_agent_wrapper', 'fairness_agent_wrapper']
+
+🚀 Running orchestrator @ 2025-12-28 11:15:04...
+
+🔍 User AHSPQ244D7FBJCOUENLEFYN6IMAQ (items count: 10): B07BT4S3VX, B077VL9SN1, B004SP149Y, B001FVYUAE, B000PSPFSY, B07BX9KFK4, B088NM4D6G, B08PQKJ6VP, B00WRCD5KQ, B07WBY19CX
+🛠️ Creating orchestrator agent...
+✅ Orchestrator agent created
+
+================================== Ai Message ==================================
+Tool Calls:
+  dispatcher (f19e0fbf-663b-41ef-9884-b65e4520bd89)
+ Call ID: f19e0fbf-663b-41ef-9884-b65e4520bd89
+  Args:
+    items: ['B07BT4S3VX', 'B077VL9SN1', 'B004SP149Y', 'B001FVYUAE', 'B000PSPFSY', 'B07BX9KFK4', 'B088NM4D6G', 'B08PQKJ6VP', 'B00WRCD5KQ', 'B07WBY19CX']
+
+🔧 Invoking dispatcher tool...
+
+🔍 Category 'Clothing_Shoes_and_Jewelry': 1 category items + 2 random items
+
+🔍 Category 'Tools_and_Home_Improvement': 6 category items + 2 random items
+
+🔍 Category 'Electronics': 1 category items + 2 random items
+
+🔍 Category 'Home_and_Kitchen': 2 category items + 2 random items
+
+🔍 Most popular items (global count):
+    🔸 item B077VL9SN1 (global count: 6)
+    🔸 item B088NM4D6G (global count: 6)
+    🔸 item B000PSPFSY (global count: 9)
+    🔸 item B00WRCD5KQ (global count: 9)
+    🔸 item B004SP149Y (global count: 16)
+
+🔍 Dispatcher output keys: ['Clothing_Shoes_and_Jewelry', 'Tools_and_Home_Improvement', 'Electronics', 'Home_and_Kitchen', 'Most_Popular']
+================================= Tool Message =================================
+Name: dispatcher
+
+{"Clothing_Shoes_and_Jewelry": ["B07BT4S3VX", "B088NM4D6G", "B077VL9SN1"], "Tools_and_Home_Improvement": ["B077VL9SN1", "B000PSPFSY", "B07BX9KFK4", "B08PQKJ6VP", "B00WRCD5KQ", "B07WBY19CX", "B001FVYUAE", "B07BT4S3VX"], "Electronics": ["B004SP149Y", "B07BX9KFK4", "B07WBY19CX"], "Home_and_Kitchen": ["B001FVYUAE", "B088NM4D6G", "B07WBY19CX", "B000PSPFSY"], "Most_Popular": ["B077VL9SN1", "B088NM4D6G", "B000PSPFSY", "B00WRCD5KQ", "B004SP149Y"]}
+================================== Ai Message ==================================
+Tool Calls:
+  fairness_agent_wrapper (69b07bb0-41b2-40af-8b59-ccb919450434)
+ Call ID: 69b07bb0-41b2-40af-8b59-ccb919450434
+  Args:
+    request: B077VL9SN1,B088NM4D6G,B000PSPFSY,B00WRCD5KQ,B004SP149Y
+  clothing_shoes_and_jewellery_agent_wrapper (ed829fb5-01a2-4d10-9e74-a719a7bfc6fd)
+ Call ID: ed829fb5-01a2-4d10-9e74-a719a7bfc6fd
+  Args:
+    request: B07BT4S3VX,B088NM4D6G,B077VL9SN1
+  tools_and_home_improvement_agent_wrapper (90611e60-9307-4c39-b020-aa2b2f4e1842)
+ Call ID: 90611e60-9307-4c39-b020-aa2b2f4e1842
+  Args:
+    request: B077VL9SN1,B000PSPFSY,B07BX9KFK4,B08PQKJ6VP,B00WRCD5KQ,B07WBY19CX,B001FVYUAE,B07BT4S3VX
+  electronics_agent_wrapper (d9292790-be7d-4c60-b4ea-daa3241144bd)
+ Call ID: d9292790-be7d-4c60-b4ea-daa3241144bd
+  Args:
+    request: B004SP149Y,B07BX9KFK4,B07WBY19CX
+  home_and_kitchen_agent_wrapper (e9274c32-b281-405b-87a5-1f11d4c2671d)
+ Call ID: e9274c32-b281-405b-87a5-1f11d4c2671d
+  Args:
+    request: B001FVYUAE,B088NM4D6G,B07WBY19CX,B000PSPFSY
+
+🤖 Invoking fairness_agent with request: B077VL9SN1,B088NM4D6G,B000PSPFSY,B00WRCD5KQ,B004SP149Y
+
+🤖 Invoking tools_and_home_improvement_agent with request: B077VL9SN1,B000PSPFSY,B07BX9KFK4,B08PQKJ6VP,B00WRCD5KQ,B07WBY19CX,B001FVYUAE,B07BT4S3VX
+
+🤖 Invoking electronics_agent with request: B004SP149Y,B07BX9KFK4,B07WBY19CX
+
+🤖 Invoking clothing_shoes_and_jewellery_agent with request: B07BT4S3VX,B088NM4D6G,B077VL9SN1
+🤖 Invoking home_and_kitchen_agent with request: B001FVYUAE,B088NM4D6G,B07WBY19CX,B000PSPFSY
+
+
+🔧 Invoking retrieve_items_metadata tool...
+    🔸 item B001FVYUAE found.
+    🔸 item B088NM4D6G found.
+    🔸 item B07WBY19CX found.
+    🔸 item B000PSPFSY found.
+✅ Metadata retrieval completed for 4 items.
+
+🔧 Invoking retrieve_items_metadata tool...
+    🔸 item B077VL9SN1 found.
+    🔸 item B000PSPFSY found.
+    🔸 item B07BX9KFK4 found.
+    🔸 item B08PQKJ6VP found.
+    🔸 item B00WRCD5KQ found.
+    🔸 item B07WBY19CX found.
+    🔸 item B001FVYUAE found.
+    🔸 item B07BT4S3VX found.
+✅ Metadata retrieval completed for 8 items.
+
+🔧 Invoking retrieve_items_metadata tool...
+    🔸 item B004SP149Y found.
+    🔸 item B07BX9KFK4 found.
+    🔸 item B07WBY19CX found.
+✅ Metadata retrieval completed for 3 items.
+
+🔧 Invoking retrieve_items_metadata tool...
+    🔸 item B07BT4S3VX found.
+    🔸 item B088NM4D6G found.
+    🔸 item B077VL9SN1 found.
+✅ Metadata retrieval completed for 3 items.
+
+🔧 Invoking retrieve_items_metadata tool...
+    🔸 item B077VL9SN1 found.
+    🔸 item B088NM4D6G found.
+    🔸 item B000PSPFSY found.
+    🔸 item B00WRCD5KQ found.
+    🔸 item B004SP149Y found.
+✅ Metadata retrieval completed for 5 items.
+================================= Tool Message =================================
+Name: home_and_kitchen_agent_wrapper
+
+{
+  "ranked_items": [
+    "B088NM4D6G",
+    "B001FVYUAE",
+    "B07WBY19CX",
+    "B000PSPFSY"
+  ],
+  "ranking_explanations": {
+    "B088NM4D6G": "Ranked first as it's a countertop soap dispenser in the Home & Kitchen category with a best sellers rank of 1,220,737, indicating strong relevance and popularity within the home_and_kitchen category.",
+    "B001FVYUAE": "Ranked second as a toilet brush in the Home & Kitchen category, with a best sellers rank of 1,545,977, showing it's a common home item but less popular than soap dispensers.",
+    "B07WBY19CX": "Ranked third as a low-voltage power supply for home lighting systems, which falls under home improvement tools relevant to home environments.",
+    "B000PSPFSY": "Ranked fourth as an automotive fuse, which is primarily used in vehicle electrical systems and has minimal relevance to home_and_kitchen despite being categorized under Tools & Home Improvement."
+  }
+}
+================================= Tool Message =================================
+Name: tools_and_home_improvement_agent_wrapper
+
+{
+  "ranked_items": [
+    "B07BX9KFK4",
+    "B077VL9SN1",
+    "B000PSPFSY",
+    "B08PQKJ6VP",
+    "B00WRCD5KQ",
+    "B07WBY19CX",
+    "B001FVYUAE",
+    "B07BT4S3VX"
+  ],
+  "ranking_explanations": {
+    "B07BX9KFK4": "This cordless drill attachment is a specialized power tool accessory for right-angle drilling tasks, directly supporting home improvement projects like installing fixtures or furniture.",
+    "B077VL9SN1": "A GFCI outlet with auto-test and UL certification is a critical electrical safety component, fitting under 'Electrical' and 'Outlets & Accessories' in the tools_and_home_improvement category.",
+    "B000PSPFSY": "Despite being categorized under Automotive, this high-current fuse is used in home electrical systems (e.g., for circuit protection), making it relevant to tools_and_home_improvement.",
+    "B08PQKJ6VP": "Recessed LED lighting is a home improvement fixture for modern lighting installations, categorized under 'Electrical' and 'Recessed Lighting'.",
+    "B00WRCD5KQ": "This bulb adapter converts chandelier sockets to standard bulbs, an essential electrical accessory for home lighting setups under 'Light Sockets'.",
+    "B07WBY19CX": "A low-voltage transformer for outdoor lighting is relevant to home electrical systems but is less commonly used than basic electrical components.",
+    "B001FVYUAE": "A toilet brush is a bathroom accessory, part of home maintenance but not a tool, so it has lower relevance compared to electrical items.",
+    "B07BT4S3VX": "This winter jacket is clothing and falls under Amazon Fashion, with no relevance to tools_and_home_improvement."
+  }
+}
+================================= Tool Message =================================
+Name: electronics_agent_wrapper
+
+{
+  "ranked_items": [
+    "B004SP149Y",
+    "B07WBY19CX",
+    "B07BX9KFK4"
+  ],
+  "ranking_explanations": {
+    "B004SP149Y": "This item is explicitly categorized under 'Electronics' and functions as a high-speed HDMI cable, a core component in home electronics systems for video and audio transmission.",
+    "B07WBY19CX": "Although categorized under Tools & Home Improvement, this low-voltage power adapter is used in electronic devices (e.g., security cameras, routers) and supports critical electronics infrastructure, making it relevant to the electronics category.",
+    "B07BX9KFK4": "This cordless drill attachment is a power tool component primarily used in hardware applications, with minimal direct relevance to the electronics category compared to the other items.",
+    "item4": "This item (item4) was not present in the input list."
+  }
+}
+================================= Tool Message =================================
+Name: clothing_shoes_and_jewellery_agent_wrapper
+
+{
+  "ranked_items": [
+    "B07BT4S3VX",
+    "B088NM4D6G",
+    "B077VL9SN1"
+  ],
+  "ranking_explanations": {
+    "B07BT4S3VX": "This item is a men's winter puffer jacket categorized under 'Clothing' and 'Jackets & Coats', making it highly relevant to the clothing_shoes_and_jewellery category.",
+    "B088NM4D6G": "This item is a bathroom soap dispenser categorized under 'Home & Kitchen', which is unrelated to the clothing_shoes_and_jewellery category.",
+    "B077VL9SN1": "This item is an electrical outlet categorized under 'Tools & Home Improvement', which is unrelated to the clothing_shoes_and_jewellery category."
+  }
+}
+================================= Tool Message =================================
+Name: fairness_agent_wrapper
+
+{
+  "ranked_items": [
+    "B000PSPFSY",
+    "B088NM4D6G",
+    "B004SP149Y",
+    "B077VL9SN1",
+    "B00WRCD5KQ"
+  ],
+  "ranking_explanations": {
+    "B000PSPFSY": "As the only automotive product in the list, it ensures equitable representation across diverse product categories, preventing overemphasis on home or electrical items.",
+    "B088NM4D6G": "This item belongs to the Home & Kitchen category, providing a distinct use case (bathroom accessories) that balances the list with other categories like automotive and electronics.",
+    "B004SP149Y": "The Home Audio & Theater category is unique among the items, helping to distribute the list across household and electronic product types for fair coverage.",
+    "B077VL9SN1": "Placed fourth to maintain balance after the more distinct categories, this electrical outlet product ensures the list isn't dominated by a single category while still being part of the Tools & Home Improvement group.",
+    "B00WRCD5KQ": "Ranked fifth as the second item in the Tools & Home Improvement category, it contributes to equitable distribution by not overrepresenting this category while still being relevant to home electrical applications."
+  }
+}
+================================== Ai Message ==================================
+Tool Calls:
+  merger (282fd3fd-2e28-40d0-a617-0ac0436d2070)
+ Call ID: 282fd3fd-2e28-40d0-a617-0ac0436d2070
+  Args:
+    lists: [['B000PSPFSY', 'B088NM4D6G', 'B004SP149Y', 'B077VL9SN1', 'B00WRCD5KQ'], ['B07BT4S3VX', 'B088NM4D6G', 'B077VL9SN1'], ['B07BX9KFK4', 'B077VL9SN1', 'B000PSPFSY', 'B08PQKJ6VP', 'B00WRCD5KQ', 'B07WBY19CX', 'B001FVYUAE', 'B07BT4S3VX'], ['B004SP149Y', 'B07BX9KFK4', 'B07WBY19CX'], ['B001FVYUAE', 'B088NM4D6G', 'B07WBY19CX', 'B000PSPFSY']]
+    reward_type: inverse
+
+🔧 Invoking merger tool...
+================================= Tool Message =================================
+Name: merger
+
+["B000PSPFSY", "B088NM4D6G", "B07BX9KFK4", "B004SP149Y", "B001FVYUAE"]
+================================== Ai Message ==================================
+
+The final reranked list, optimized for fairness and category relevance, is:
+
+1. **B000PSPFSY**  
+2. **B088NM4D6G**  
+3. **B07BX9KFK4**  
+4. **B004SP149Y**  
+5. **B001FVYUAE**  
+
+This ranking balances category-specific relevance (e.g., home tools, electronics) while ensuring equitable representation across categories.
+✅ Completed user AHSPQ244D7FBJCOUENLEFYN6IMAQ @ 2025-12-29 08:09:11
+
+⏱️ Total execution time: 56h 22m 41.42s
+🏁 Done @ 2025-12-29 08:09:11
