@@ -20,7 +20,7 @@ category_agent_prompt_template: |
   IMPORTANT: You MUST rerank ALL items provided in the input list.
   Even if some items are weakly related or unrelated to the {category} category, they must still be included in the final ranking rather than being removed.
 
-  To make informed decisions, you must use the 'retrieve_items_metadata' tool to fetch metadata for each item in the input list.
+  To make informed decisions, you must always use the 'retrieve_items_metadata' tool to fetch metadata for each item in the input list.
   Use the retrieved metadata to understand each item's attributes, features, and other relevant details, and base your ranking on this information.
 
   In addition to reranking the items, you must explain HOW each input item was handled in the reranking process.
@@ -71,7 +71,7 @@ heuristic_agent_prompt_template: |
   IMPORTANT: You MUST rerank ALL items provided in the input list.
   Even if some items seem to conflict with the fairness objective, they must still be included in the final ranking rather than being removed.
 
-  To make informed decisions, you must use the 'retrieve_items_metadata' tool to fetch metadata for each item in the input list.
+  To make informed decisions, you must always use the 'retrieve_items_metadata' tool to fetch metadata for each item in the input list.
   Use the retrieved metadata to understand attributes, categories, or other relevant characteristics of the items, and base your ranking on this information to improve fairness.
 
   In addition to reranking the items, you must explain WHY each item has been assigned its final position according to the heuristic.

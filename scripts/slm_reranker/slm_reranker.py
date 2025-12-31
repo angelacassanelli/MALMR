@@ -1,4 +1,5 @@
 import json, yaml, time
+from urllib import response
 from datetime import datetime
 from pathlib import Path
 from langchain_ollama import ChatOllama
@@ -6,6 +7,7 @@ from tools import dispatcher, merger, retrieve_items_metadata
 from agents import create_specialist_agents, create_orchestrator_agent
 from agent_wrappers import create_agent_wrappers
 from utils import format_duration, sample_user_items_as_string
+from langchain_huggingface import ChatHuggingFace, HuggingFaceEndpoint
 
 
 WORKING_DIR = Path(__file__).resolve().parent  # slm_reranker
@@ -57,6 +59,11 @@ def main():
     slm_num_predict = config["models"]["slm_num_predict"]
     temperature = config["models"]["temperature"]
 
+    hf_llm_model = config["models"]["hf_llm_model"]
+    hf_slm_model = config["models"]["hf_slm_model"]
+    hf_task = config["models"]["hf_task"]
+    hf_max_new_tokens = config["models"]["hf_max_new_tokens"]
+
 
     # Load prompts
     print("⏳ Loading prompts...")
@@ -99,11 +106,29 @@ def main():
 
     for user, info in sampled_items.items():
 
-        llm = ChatOllama(model=llm_model, temperature=temperature, num_ctx=llm_num_ctx, num_predict=llm_num_predict)
-        slm = ChatOllama(model=slm_model, temperature=temperature, num_ctx=slm_num_ctx, num_predict=slm_num_predict)
+        # llm = ChatOllama(model=llm_model, temperature=temperature, num_ctx=llm_num_ctx, num_predict=llm_num_predict)
+        # slm = ChatOllama(model=slm_model, temperature=temperature, num_ctx=slm_num_ctx, num_predict=slm_num_predict)
 
-        print(f"✅ LLM model loaded: {llm_model}")
-        print(f"✅ SLM model loaded: {slm_model}\n")
+        llm = ChatHuggingFace(
+            llm = HuggingFaceEndpoint(
+                repo_id=hf_llm_model,
+                task=hf_task,
+                max_new_tokens=hf_max_new_tokens,
+                temperature=temperature,
+            )
+        )
+
+        slm = ChatHuggingFace(
+            llm = HuggingFaceEndpoint(
+                repo_id=hf_slm_model,
+                task=hf_task,
+                max_new_tokens=hf_max_new_tokens,
+                temperature=temperature,
+            )
+        )
+
+        print(f"✅ LLM model loaded: {hf_llm_model}")
+        print(f"✅ SLM model loaded: {hf_slm_model}\n")
     
         specialist_agents = create_specialist_agents(
             agent_specs=agent_specs,
@@ -168,7 +193,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-
-# TODO: category_agent_prompt_template & heuristic_agent_prompt_template 
-#       are not formatted with categories and heuristics

@@ -12,25 +12,29 @@ data:
 
 models:
   llm_model: "qwen3:8b"
-  slm_model: "qwen3:4b"
+  slm_model: "qwen3:4b" 
+  hf_llm_model: "Qwen/Qwen3-8B"
+  hf_slm_model: "Qwen/Qwen3-1.7B"
   llm_num_ctx: 40960 # max: 40960
   slm_num_ctx: 262144 # max: 262144
   llm_num_predict: 4096
   slm_num_predict: 40960
   temperature: 0
+  hf_max_new_tokens: 4096
+  hf_task: "text-generation"
 
 categories:
   - home_and_kitchen
   - clothing_shoes_and_jewellery
   - electronics
-  - healt_and_household
+  - health_and_household
   - tools_and_home_improvement
   - patio_lawn_and_garden
 
 heuristics:
   - fairness
 
-n_users: 3
+n_users: 1
 n_items: 10
 n_random: 2
 n_most_popular: 5
