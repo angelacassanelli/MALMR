@@ -13,8 +13,8 @@ data:
 models:
   llm_model: "qwen3:8b"
   slm_model: "qwen3:4b" 
-  hf_llm_model: "Qwen/Qwen3-14B"
-  hf_slm_model: "Qwen/Qwen3-8B"
+  hf_llm_model: "Qwen/Qwen3-8B" #14
+  hf_slm_model: "Qwen/Qwen3-4B" #8
   llm_num_ctx: 40960 # max: 40960
   slm_num_ctx: 262144 # max: 262144
   llm_num_predict: 4096

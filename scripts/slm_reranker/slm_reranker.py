@@ -7,7 +7,7 @@ from tools import dispatcher, merger, retrieve_items_metadata
 from agents import create_specialist_agents, create_orchestrator_agent
 from agent_wrappers import create_agent_wrappers
 from utils import format_duration, sample_user_items_as_string
-from langchain_huggingface import ChatHuggingFace, HuggingFaceEndpoint
+from langchain_huggingface import ChatHuggingFace, HuggingFaceEndpoint, HuggingFacePipeline
 
 
 WORKING_DIR = Path(__file__).resolve().parent  # slm_reranker
@@ -106,26 +106,48 @@ def main():
 
     for user, info in sampled_items.items():
 
-        # llm = ChatOllama(model=llm_model, temperature=temperature, num_ctx=llm_num_ctx, num_predict=llm_num_predict)
-        # slm = ChatOllama(model=slm_model, temperature=temperature, num_ctx=slm_num_ctx, num_predict=slm_num_predict)
+        llm = ChatOllama(model=llm_model, temperature=temperature, num_ctx=llm_num_ctx, num_predict=llm_num_predict)
+        slm = ChatOllama(model=slm_model, temperature=temperature, num_ctx=slm_num_ctx, num_predict=slm_num_predict)
 
-        llm = ChatHuggingFace(
-            llm = HuggingFaceEndpoint(
-                repo_id=hf_llm_model,
-                task=hf_task,
-                max_new_tokens=hf_max_new_tokens,
-                temperature=temperature,
-            )
-        )
+        # Using HuggingFace Endpoint
+        # llm = ChatHuggingFace(
+        #     llm = HuggingFaceEndpoint(
+        #         repo_id=hf_llm_model,
+        #         task=hf_task,
+        #         max_new_tokens=hf_max_new_tokens,
+        #         temperature=temperature,
+        #     )
+        # )
 
-        slm = ChatHuggingFace(
-            llm = HuggingFaceEndpoint(
-                repo_id=hf_slm_model,
-                task=hf_task,
-                max_new_tokens=hf_max_new_tokens,
-                temperature=temperature,
-            )
-        )
+        # slm = ChatHuggingFace(
+        #     llm = HuggingFaceEndpoint(
+        #         repo_id=hf_slm_model,
+        #         task=hf_task,
+        #         max_new_tokens=hf_max_new_tokens,
+        #         temperature=temperature,
+        #     )
+        # )
+
+        # Using HuggingFace Pipeline (local)
+        # llm = ChatHuggingFace(
+        #     llm = HuggingFacePipeline.from_model_id(
+        #         model_id=hf_llm_model,
+        #         task=hf_task,
+        #         pipeline_kwargs=dict(
+        #             max_new_tokens=hf_max_new_tokens                    
+        #         )
+        #     )
+        # )
+
+        # slm = ChatHuggingFace(
+        #     llm = HuggingFacePipeline.from_model_id(
+        #         model_id=hf_slm_model,
+        #         task=hf_task,
+        #         pipeline_kwargs=dict(
+        #             max_new_tokens=hf_max_new_tokens,                    
+        #         )
+        #     )
+        # )
 
         print(f"✅ LLM model loaded: {hf_llm_model}")
         print(f"✅ SLM model loaded: {hf_slm_model}\n")
