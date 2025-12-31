@@ -13,8 +13,8 @@ data:
 models:
   llm_model: "qwen3:8b"
   slm_model: "qwen3:4b" 
-  hf_llm_model: "Qwen/Qwen3-8B"
-  hf_slm_model: "Qwen/Qwen3-1.7B"
+  hf_llm_model: "Qwen/Qwen3-14B"
+  hf_slm_model: "Qwen/Qwen3-8B"
   llm_num_ctx: 40960 # max: 40960
   slm_num_ctx: 262144 # max: 262144
   llm_num_predict: 4096
@@ -34,8 +34,8 @@ categories:
 heuristics:
   - fairness
 
-n_users: 1
-n_items: 10
+n_users: 10
+n_items: 50
 n_random: 2
-n_most_popular: 5
-top_n: 5
+n_most_popular: 25 # refactor to least popular
+top_n: 25
