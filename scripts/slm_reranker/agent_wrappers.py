@@ -1,3 +1,4 @@
+import json
 from langchain.tools import tool
 
 def create_agent_wrappers(specialist_agents: dict) -> list:
@@ -21,6 +22,9 @@ def create_agent_wrappers(specialist_agents: dict) -> list:
                 """Wrapper tool to invoke the specialist agent."""
                 if isinstance(request, list):
                     request = ", ".join(request)
+                elif isinstance(request, dict):
+                    request = json.dumps(request, ensure_ascii=False)
+
                 try:
                     print(f"\n🤖 Invoking {agent_name} with request: {request}")
                     result = agent.invoke({

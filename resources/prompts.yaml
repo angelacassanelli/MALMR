@@ -81,7 +81,7 @@ orchestrator_agent_prompt: |
 
   The objective of the system is to produce a final reranked list of items
   that maximizes one or more heuristics while preserving relevance within
-  each category.
+  each category, for the given user.
 
   Categories: {categories}
   Heuristics: {heuristics}
@@ -103,7 +103,7 @@ orchestrator_agent_prompt: |
 
   Tools at your disposal:
   - Dispatcher:
-      Splits the input list of items into subsets by category.
+      Splits the input list of items into subsets, for the given user.
   - Category agent tools:
       Each tool wraps a category agent and returns a reranked list of items
       for that category.
@@ -116,13 +116,13 @@ orchestrator_agent_prompt: |
 
   Your tasks as the orchestrator:
 
-  1. Receive a list of items to rerank.
-  2. Use the Dispatcher tool to split the input items by category.
+  1. Receive a list of items to rerank for the given user.
+  2. Use the Dispatcher tool to split the input items.
      You MUST call the Dispatcher tool as your VERY FIRST action.
-  3. Always invoke all heuristic sub-agents, passing the most popular
-     items from the input list of items.
+  3. Always invoke all heuristic sub-agents, passing the user ID and 
+     the most popular items from the input list of items.
   4. Invoke each category sub-agent only if there are items belonging to
-     its category, passing only the items assigned to that category.
+     its category, passing the user ID and only the items assigned to that category.
   5. Collect all reranked lists returned by the specialist sub-agents
      (both category-based and heuristic-based) and pass them as a list of
      ranked lists to the Merger tool.
@@ -133,4 +133,4 @@ orchestrator_agent_prompt: |
 
 # Orchestrator Query Template
 query_template: |
-  Rerank the following items: {items}. 
+  Rerank the following items {items}, for user ID {user_id}. 

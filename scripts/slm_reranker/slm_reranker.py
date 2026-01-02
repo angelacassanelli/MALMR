@@ -106,27 +106,27 @@ def main():
 
     for user, info in sampled_items.items():
 
-        llm = ChatOllama(model=llm_model, temperature=temperature, num_ctx=llm_num_ctx, num_predict=llm_num_predict)
-        slm = ChatOllama(model=slm_model, temperature=temperature, num_ctx=slm_num_ctx, num_predict=slm_num_predict)
+        # llm = ChatOllama(model=llm_model, temperature=temperature, num_ctx=llm_num_ctx, num_predict=llm_num_predict)
+        # slm = ChatOllama(model=slm_model, temperature=temperature, num_ctx=slm_num_ctx, num_predict=slm_num_predict)
 
         # Using HuggingFace Endpoint
-        # llm = ChatHuggingFace(
-        #     llm = HuggingFaceEndpoint(
-        #         repo_id=hf_llm_model,
-        #         task=hf_task,
-        #         max_new_tokens=hf_max_new_tokens,
-        #         temperature=temperature,
-        #     )
-        # )
+        llm = ChatHuggingFace(
+            llm = HuggingFaceEndpoint(
+                repo_id=hf_llm_model,
+                task=hf_task,
+                max_new_tokens=hf_max_new_tokens,
+                temperature=temperature,
+            )
+        )
 
-        # slm = ChatHuggingFace(
-        #     llm = HuggingFaceEndpoint(
-        #         repo_id=hf_slm_model,
-        #         task=hf_task,
-        #         max_new_tokens=hf_max_new_tokens,
-        #         temperature=temperature,
-        #     )
-        # )
+        slm = ChatHuggingFace(
+            llm = HuggingFaceEndpoint(
+                repo_id=hf_slm_model,
+                task=hf_task,
+                max_new_tokens=hf_max_new_tokens,
+                temperature=temperature,
+            )
+        )
 
         # Using HuggingFace Pipeline (local)
         # llm = ChatHuggingFace(
@@ -184,7 +184,7 @@ def main():
         print(f"🔍 User {user} (items count: {count}): {items}")
 
         # Prepare the query for orchestrator
-        orchestrator_query = query_template.format(items=items)
+        orchestrator_query = query_template.format(items=items, user_id=user)
         # print(f"🔍 Orchestrator Query: {orchestrator_query}\n")
 
         # Create orchestrator agent
