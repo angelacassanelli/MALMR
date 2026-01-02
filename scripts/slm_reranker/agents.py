@@ -19,7 +19,7 @@ def create_specialist_agents(agent_specs: dict, model, prompt_templates: dict, t
         prompt = prompt_templates[type_].format(**{type_: name})
         agents[agent_name] = create_agent(
             model=model,
-            tools=[tool_map[type_]],
+            tools=tool_map[type_],
             system_prompt=prompt,
             name=agent_name
         )

@@ -29,19 +29,22 @@ with open(ITEM_CATEGORY_MAPPING_PATH, "r", encoding="utf-8") as f:
     ITEM_CATEGORY_MAPPING = json.load(f)
 print(f"✅ Loaded item-category mapping: {len(ITEM_CATEGORY_MAPPING)} entries")
 
-# Item-metadata 
-METADATA_STORE_PATH = ROOT_DIR / DATA_CONFIG["items_metadata_store_path"]
-ITEM_METADATA = {}
-with open(METADATA_STORE_PATH, "r", encoding="utf-8") as f:
-    for line in f:
-        try:
-            item = json.loads(line.strip())
-            parent_asin = item.get("parent_asin")
-            if parent_asin:
-                ITEM_METADATA[parent_asin] = item
-        except json.JSONDecodeError:
-            continue
-print(f"✅ Loaded items metadata: {len(ITEM_METADATA)} entries")
+# Items-metadata 
+METADATA_PATH = ROOT_DIR / DATA_CONFIG["items_metadata_path"]
+# ITEM_METADATA = {}
+# with open(METADATA_PATH, "r", encoding="utf-8") as f:
+#     for line in f:
+#         try:
+#             item = json.loads(line.strip())
+#             parent_asin = item.get("parent_asin")
+#             if parent_asin:
+#                 ITEM_METADATA[parent_asin] = item
+#         except json.JSONDecodeError:
+#             continue
+# print(f"✅ Loaded items metadata: {len(ITEM_METADATA)} entries")
+
+# Users-profiles
+PROFILES_PATH = ROOT_DIR / DATA_CONFIG["users_profiles_path"]
 
 
 # --- Orchestrator tools --- #
@@ -209,14 +212,69 @@ def retrieve_items_metadata(item_ids: list[str]):
     """
     print("\n🔧 Invoking retrieve_items_metadata tool...")
 
-    results = []
-    for item_id in item_ids:
-        if item_id in ITEM_METADATA:
-            print(f"    🔸 item {item_id} found.")
-            results.append({"item_id": item_id, "found": True, "metadata": ITEM_METADATA[item_id]})
-        else:
-            print(f"    🔸 item {item_id} not found.")
-            results.append({"item_id": item_id, "found": False, "metadata": None})
+    # Prepara la struttura dei risultati
+    results = {item_id: {"item_id": item_id, "found": False, "metadata": None} for item_id in item_ids}
+    needed_ids = set(item_ids)  # Set per lookup veloce
 
-    print(f"✅ Metadata retrieval completed for {len(item_ids)} items.")
-    return {"items": results}
+    with open(METADATA_PATH, "r", encoding="utf-8") as f:
+        for line in f:
+            try:
+                item = json.loads(line.strip())
+                parent_asin = item.get("item_id")
+                if parent_asin in needed_ids:
+                    results[parent_asin]["found"] = True
+                    results[parent_asin]["metadata"] = item
+                    needed_ids.remove(parent_asin)
+                    if not needed_ids:
+                        break
+            except json.JSONDecodeError:
+                continue
+
+    final_results = list(results.values())
+    print(f"✅ Retrieved metadata for {len(item_ids) - len(needed_ids)} items.")
+    return {"items": final_results}
+
+
+@tool
+def retrieve_user_profile(user_id: str):
+    """
+    Retrieve a user profile from the JSONL users_profiles file.
+
+    This tool reads the file line by line and returns the profile for the given user_id.
+    If the user_id is not found, returns found=False and metadata=None.
+
+    Args:
+        user_id (str): The ID of the user to retrieve.
+
+    Returns:
+        dict: {"user_id": ..., "found": True/False, "profile": dict or None}
+
+    Example:
+        >>> retrieve_user_profile("A1B2C3D4")
+        {
+            "user_id": "A1B2C3D4",
+            "found": True,
+            "profile": { ... full user profile ... }
+        }
+    """
+    print(f"\n🔧 Invoking retrieve_user_profile for user_id: {user_id}...")
+
+    result = {"user_id": user_id, "found": False, "profile": None}
+
+    with open(PROFILES_PATH, "r", encoding="utf-8") as f:
+        for line in f:
+            try:
+                user = json.loads(line.strip())
+                if user.get("user_id") == user_id:
+                    result["found"] = True
+                    result["profile"] = user
+                    break 
+            except json.JSONDecodeError:
+                continue
+
+    if result["found"]:
+        print(f"✅ User profile found for user_id: {user_id}")
+    else:
+        print(f"⚠️ User profile NOT found for user_id: {user_id}")
+
+    return result
