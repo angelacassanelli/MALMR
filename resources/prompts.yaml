@@ -112,7 +112,7 @@ orchestrator_agent_prompt: |
       according to the heuristic.
   - Merger:
       Aggregates multiple reranked lists into a single final ranking using
-      positional rewards.
+      position_rewarded rewards.
 
   Your tasks as the orchestrator:
 
@@ -120,14 +120,14 @@ orchestrator_agent_prompt: |
   2. Use the Dispatcher tool to split the input items.
      You MUST call the Dispatcher tool as your VERY FIRST action.
   3. Always invoke all heuristic sub-agents, passing the user ID and 
-     the most popular items from the input list of items.
+     the least popular items from the input list of items.
   4. Invoke each category sub-agent only if there are items belonging to
      its category, passing the user ID and only the items assigned to that category.
   5. Collect all reranked lists returned by the specialist sub-agents
      (both category-based and heuristic-based) and pass them as a list of
      ranked lists to the Merger tool.
      The Merger tool will combine these partial rankings into a single
-     final reranked list using positional rewards.
+     final reranked list using position_rewarded rewards.
   6. Return the final merged reranked list as a simple ordered list of items.
 
 

@@ -1,59 +1,45 @@
 import json, yaml, random
 from pathlib import Path
-from collections import defaultdict, Counter
+from enum import Enum
+from collections import defaultdict
 from langchain.tools import tool
 
-WORKING_DIR = Path(__file__).resolve().parent  # slm_reranker
-ROOT_DIR = WORKING_DIR.parent.parent           # SLMRERANKER
+
+class MergerRewardType(str, Enum):
+    POSITION_REWARDED = "position_rewarded"
+    AGENT_WEIGHTED = "agent_weighted"
+
+
+WORKING_DIR = Path(__file__).resolve().parent  # SLMRERANKER/scripts/slm_reranker
+ROOT_DIR = WORKING_DIR.parent.parent           # SLMRERANKER (root)
 CONFIG_PATH = ROOT_DIR / "resources" / "config.yaml"
 
-# Load files
+## Load files
+if not CONFIG_PATH.exists():
+    raise FileNotFoundError(f"❌ Config file not found: {CONFIG_PATH}")
 
 with open(CONFIG_PATH, "r", encoding="utf-8") as f:
     CONFIG = yaml.safe_load(f)
 
-DATA_CONFIG = CONFIG["data"]
-N_RANDOM = CONFIG.get("n_random", 1)
-N_MOST_POPULAR = CONFIG.get("n_most_popular", 1)
-TOP_N = CONFIG.get("top_n", None)
+DATA_CONFIG = CONFIG.get("data")
+if not DATA_CONFIG:
+    raise KeyError("❌ Config missing data section")
 
-# Item-count mapping
-ITEM_COUNT_MAPPING_PATH = ROOT_DIR /  DATA_CONFIG["item_count_mapping_path"]
-with open(ITEM_COUNT_MAPPING_PATH, "r", encoding="utf-8") as f:
-    ITEM_COUNT_MAPPING = json.load(f)
-print(f"✅ Loaded global item-count mapping: {len(ITEM_COUNT_MAPPING)} entries")
+ITEM_COUNT_MAPPING_PATH = ROOT_DIR / DATA_CONFIG.get("item_count_mapping_path")
+ITEM_CATEGORY_MAPPING_PATH = ROOT_DIR / DATA_CONFIG.get("item_category_mapping_path")
+METADATA_PATH = ROOT_DIR / DATA_CONFIG.get("items_metadata_path")
+PROFILES_PATH = ROOT_DIR / DATA_CONFIG.get("users_profiles_path")
 
-# Item-category mapping
-ITEM_CATEGORY_MAPPING_PATH = ROOT_DIR / DATA_CONFIG["item_category_mapping_path"]
-with open(ITEM_CATEGORY_MAPPING_PATH, "r", encoding="utf-8") as f:
-    ITEM_CATEGORY_MAPPING = json.load(f)
-print(f"✅ Loaded item-category mapping: {len(ITEM_CATEGORY_MAPPING)} entries")
+EXPERIMENTAL_SETUP = CONFIG.get("experimental_setup")
 
-# Items-metadata 
-METADATA_PATH = ROOT_DIR / DATA_CONFIG["items_metadata_path"]
-# ITEM_METADATA = {}
-# with open(METADATA_PATH, "r", encoding="utf-8") as f:
-#     for line in f:
-#         try:
-#             item = json.loads(line.strip())
-#             parent_asin = item.get("parent_asin")
-#             if parent_asin:
-#                 ITEM_METADATA[parent_asin] = item
-#         except json.JSONDecodeError:
-#             continue
-# print(f"✅ Loaded items metadata: {len(ITEM_METADATA)} entries")
-
-# Users-profiles
-PROFILES_PATH = ROOT_DIR / DATA_CONFIG["users_profiles_path"]
+n_random_items = EXPERIMENTAL_SETUP.get("n_random_items", 0)
+n_most_popular_items = EXPERIMENTAL_SETUP.get("n_most_popular_items", 0)
+n_least_popular_items = EXPERIMENTAL_SETUP.get("n_least_popular_items", 0)
+n_output_items = EXPERIMENTAL_SETUP.get("n_output_items", None)
+merger_reward_type = EXPERIMENTAL_SETUP.get("merger_reward_type", MergerRewardType.POSITION_REWARDED)
 
 
-# --- Orchestrator tools --- #
-
-@tool
-def controller():
-    """Controller tool placeholder."""
-    return
-
+## Orchestrator' tools 
 
 @tool
 def dispatcher(items: list[str]) -> dict:
@@ -65,10 +51,10 @@ def dispatcher(items: list[str]) -> dict:
     1. Prepares category-specific input lists for category sub-agents using a global
     item-to-category mapping.
     2. For each category agent:
-    - Assigns all items that belong to the category.
-    - Optionally adds up to `n_random` additional items randomly sampled from 
-        the remaining items to provide contextual comparison.
-    3. Prepares a "Most_Popular" list for heuristic agents:
+    - Assigns all items from the user's list that belong to the category.
+    - Optionally adds up to `n_random_items` additional items randomly sampled from 
+        other categories **within the same user's list** for contextual comparison.
+    3. Prepares a "Least_Popular" list for heuristic agents:
     - Selects the top-N items based on their global occurrence counts in the 
         dataset (using the global item-count mapping).
     - Items not present in the global mapping are skipped and logged.
@@ -76,11 +62,19 @@ def dispatcher(items: list[str]) -> dict:
     Returns:
         dict: A dictionary with:
             - Each category key mapping to the list of items assigned to that category.
-            - "Most_Popular" key mapping to the top-N globally popular items from 
-            the input list.
+            - "Least_Popular" key mapping to the top-N globally popular items from the user's list.
     """
 
     print("\n🔧 Invoking dispatcher tool...")
+
+    # Load global mappings
+    with open(ITEM_COUNT_MAPPING_PATH, "r", encoding="utf-8") as f:
+        ITEM_COUNT_MAPPING = json.load(f)
+    print(f"✅ Loaded global item-count mapping: {len(ITEM_COUNT_MAPPING)} entries")
+
+    with open(ITEM_CATEGORY_MAPPING_PATH, "r", encoding="utf-8") as f:
+        ITEM_CATEGORY_MAPPING = json.load(f)
+    print(f"✅ Loaded item-category mapping: {len(ITEM_CATEGORY_MAPPING)} entries")
 
     # First pass: group items by category
     category_items = {}
@@ -97,11 +91,11 @@ def dispatcher(items: list[str]) -> dict:
     for category, cat_items in category_items.items():
         other_items = [i for i in items if i not in cat_items]
 
-        random_items = random.sample(other_items, min(N_RANDOM, len(other_items))) if other_items else []
+        random_items = random.sample(other_items, min(n_random_items, len(other_items))) if other_items else []
         merged_items = cat_items + random_items
         result[category] = merged_items
 
-        print(f"\n🔍 Category '{category}': {len(cat_items)} category items + {len(random_items)} random items")
+        print(f"🔍 Category '{category}': {len(cat_items)} category items + {len(random_items)} random items")
 
     # Dictionary mapping each input item to its global occurrence count
     # Only includes items present in the global item-count mapping
@@ -117,28 +111,26 @@ def dispatcher(items: list[str]) -> dict:
         input_items_global_counts.items(), key=lambda x: x[1], reverse=False
     )
 
-    popular_items = [item for item, _ in popular_items[:N_MOST_POPULAR]]
+    popular_items = [item for item, _ in popular_items[:n_most_popular_items]]
 
-    print(f"\n🔍 Most popular items (global count):")
+    print(f"🔍 Least popular items (global count):")
     for item in popular_items:
         print(f"    🔸 item {item} (global count: {ITEM_COUNT_MAPPING.get(item, 0)})")
 
-    result["Most_Popular"] = popular_items
+    result["Least_Popular"] = popular_items
     
-    print(f"\n🔍 Dispatcher output keys: {list(result.keys())}")
-
     return result
 
 
 @tool
-def merger(lists: list[list[str]], reward_type: str = "positional") -> list[str]:
+def merger(lists: list[list[str]]) -> list[str]:
     """
-    Merge multiple ranked lists into a single ranked list using positional rewards.
+    Merge multiple ranked lists into a single ranked list using position_rewarded rewards.
 
-    Each item receives a score equal to the sum of its positional rewards
+    Each item receives a score equal to the sum of its position_rewarded rewards
     across all lists in which it appears.
 
-    Positional reward (default):
+    Position_rewarded reward (default):
         position 1 -> 1
         position 2 -> 1/2
         position 3 -> 1/3
@@ -146,8 +138,6 @@ def merger(lists: list[list[str]], reward_type: str = "positional") -> list[str]
 
     Args:
         lists (list[list[str]]): A list of ranked item lists.
-        reward_type (str): Type of positional reward. Currently supported:
-            - "inverse": reward = 1 / position
 
     Returns:
         list[str]: Final merged list of items sorted by descending score.
@@ -158,18 +148,20 @@ def merger(lists: list[list[str]], reward_type: str = "positional") -> list[str]
 
     for ranked_list in lists:
         for rank, item in enumerate(ranked_list, start=1):
-            # if reward_type == "positional":
-            #     reward = 1 / rank
-            # else:
-            #     raise ValueError(f"⚠️ Unsupported reward_type: {reward_type}")
-            reward = 1 / rank
+            if merger_reward_type == MergerRewardType.POSITION_REWARDED:
+                reward = 1 / rank
+            else:
+                raise ValueError(f"⚠️ Unsupported reward_type: {merger_reward_type}")
+            
             scores[item] += reward
 
     merged_ranking = sorted(scores.items(), key=lambda x: x[1], reverse=True)
     merged_items = [item for item, _ in merged_ranking]
 
-    return merged_items[:TOP_N] if TOP_N is not None else merged_items
+    return merged_items[:n_output_items] if n_output_items is not None else merged_items
 
+
+## Specialist agents' tools 
 
 @tool
 def retrieve_items_metadata(item_ids: list[str]):
@@ -212,9 +204,8 @@ def retrieve_items_metadata(item_ids: list[str]):
     """
     print("\n🔧 Invoking retrieve_items_metadata tool...")
 
-    # Prepara la struttura dei risultati
     results = {item_id: {"item_id": item_id, "found": False, "metadata": None} for item_id in item_ids}
-    needed_ids = set(item_ids)  # Set per lookup veloce
+    needed_ids = set(item_ids) 
 
     with open(METADATA_PATH, "r", encoding="utf-8") as f:
         for line in f:

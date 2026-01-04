@@ -1,32 +1,10 @@
-# Core LLM
+# Langchain Core 
 langchain==1.0.7
 langchain-core==1.0.4
 langchain-ollama==1.0.0
 deepagents==0.2.7
 rich==14.2.0
 IPython==8.26.0
-
-# RAG
-langchain-text-splitters==1.0.0
-langchain-community==0.4.1
-bs4==0.0.2
-
-# Data Processing
-pandas==2.3.3
-numpy==1.26.0
-jsonlines==4.0.0
-
-# Reranking Baselines
-pyversity==0.1.1
-rerankers==0.10.0
-rerankers[transformers]
-
-# Embeddings
-sentence-transformers==5.1.2
-torch==2.9.1
-
-# Utilities
-tqdm==4.67.1
 
 # Hugging Face
 langchain-huggingface==1.2.0
@@ -39,3 +17,23 @@ sentencepiece==0.2.1
 jinja2==3.1.6
 bitsandbytes==0.49.0
 accelerate==1.12.0
+
+# RAG
+langchain-text-splitters==1.0.0
+langchain-community==0.4.1
+bs4==0.0.2
+
+# Reranking Baselines
+pyversity==0.1.1
+rerankers==0.10.0
+rerankers[transformers]
+sentence-transformers==5.1.2
+torch==2.9.1
+
+# Data Processing
+pandas==2.3.3
+numpy==1.26.0
+jsonlines==4.0.0
+
+# Utilities
+tqdm==4.67.1
