@@ -187,22 +187,10 @@ It coordinates the orchestrator agent (LLM) with all specialist agents (SLMs) to
        - `ranked_items`: the reranked list of items.
        - `ranking_explanations`: concise explanations for each item’s position, grounded in item metadata and user profile.
 
+        The final output preserves all input items.
+
    - **Merging outputs**  
-     The orchestrator collects all outputs from the specialist agents and passes them to the **Merger tool**, which combines the partial rankings into a single final list using a position-weighted scoring system.
-
-        Each agent returns a JSON object:
-        ```JSON
-        {
-            "ranked_items": ["item1", "item2", "item3"],
-            "ranking_explanations": {
-                "item1": "Explanation for item1",
-                "item2": "Explanation for item2",
-                "item3": "Explanation for item3"
-            }
-        }
-        ```
-
-        The final output preserves all input items and provides explainable rankings per user.
+     The orchestrator collects all outputs from the specialist agents and passes them to the **Merger tool**, which combines the partial rankings into a single final list using a scoring system.
 
     Execution time and status messages are printed for each user, so you can monitor progress and performance.
 
