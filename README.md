@@ -8,9 +8,7 @@ This design combines the broad reasoning and planning capabilities of a large LL
 
 ## ⚙️ Setup & Installation
 
-> ```
 > ⚠️ This project relies on Python 3.10 or higher. Using Python 3.13 is recommended for best compatibility with dependencies.  
-> ```
 
 1. Clone the repository:  
 ```bash
@@ -156,9 +154,7 @@ It coordinates the orchestrator agent (LLM) with all specialist agents (SLMs) to
 
 ### Pipeline steps:
 
-> ```
 > User Items 📦 → Dispatcher 🛠️ → Specialist Agents 🤖 → Merger 🔗 → Final Ranking 🏆
-> ```
 
 1. **Load recommendations**  
    Reads the recommendation files specified in `config.yaml` and samples items for each user.
