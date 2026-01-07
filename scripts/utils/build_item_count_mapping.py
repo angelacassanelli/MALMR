@@ -1,45 +1,34 @@
 import csv
-import json
+import orjson
 from pathlib import Path
 from collections import Counter
 from time import time
+from tqdm import tqdm
 
+# Input and output directories
 INPUT_DIR = Path("data/raw/pureIDS_5core")
 OUTPUT_DIR = Path("data/processed")
-OUTPUT_FILE = OUTPUT_DIR / "item_count_mapping.json"
+OUTPUT_FILE_JSON = OUTPUT_DIR / "item_count_mapping.json"
 
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
+
+def save_mapping_json(file_path, mapping):
+    """
+    Save the item count mapping in JSON format as a single object:
+    { "asin1": count1, "asin2": count2, ... }
+    """
+    with open(file_path, "wb") as f:
+        f.write(orjson.dumps(mapping))
+
+
 def main():
     """
-    Build a global item popularity mapping from raw interaction data.
-
-    This script processes all CSV files contained in:
-        data/raw/pureIDS_5core/
-
-    Each CSV file represents user–item interactions for a specific category.
-    For every interaction, the script extracts the `parent_asin` field and
-    counts how many times each item appears across all categories.
-
-    The resulting mapping associates each item (parent_asin) with its
-    global interaction count and is used by the reranking system to:
-    - identify most popular and least popular items,
-    - support heuristic-based reranking (e.g., fairness, long-tail promotion).
-
-    Input:
-    - data/raw/pureIDS_5core/*.csv
-    CSV files must contain a header row and include a `parent_asin` column.
-
-    Output:
-    - data/processed/item_count_mapping.json
-    A JSON file mapping each parent_asin to its total interaction count.
-
-    Notes:
-    - Rows with missing or malformed data are skipped.
-    - Item counts are aggregated across all categories.
-    - The script logs per-file statistics and overall processing time.
+    Build a global item count mapping from raw interaction CSVs.
+    Each CSV represents user-item interactions for a category.
+    The script counts occurrences of each `parent_asin` across all CSVs
+    and saves the result as a JSON file.
     """
-
     item_counter = Counter()
     total_rows = 0
     skipped_rows = 0
@@ -48,7 +37,7 @@ def main():
     if not csv_files:
         raise RuntimeError(f"❌ No CSV files found in {INPUT_DIR}")
 
-    print(f"\n🗂️ Found {len(csv_files)} CSV files in {INPUT_DIR}")
+    print(f"\n📂 Found {len(csv_files)} CSV files in {INPUT_DIR}")
     start_time = time()
 
     for idx, csv_path in enumerate(csv_files, start=1):
@@ -64,18 +53,12 @@ def main():
             if "parent_asin" not in reader.fieldnames:
                 raise ValueError(f"❌ 'parent_asin' column missing in {csv_path.name}")
 
-            for row_num, row in enumerate(reader, start=1):
+            rows = list(reader)
+            for row in tqdm(rows, desc=f"⏳ Reading rows from {csv_path.name}", unit="row"):
                 parent_asin = row.get("parent_asin")
                 if not parent_asin:
                     skipped_rows += 1
-                    
-                    if skipped_rows <= 5:
-                        print(f"⚠️ Skipping malformed row {row_num}: {row}")
-                    elif skipped_rows == 6:
-                        print("⚠️ More malformed rows skipped...")
-                    
                     continue
-
                 item_counter[parent_asin] += 1
                 total_rows += 1
                 rows_in_file += 1
@@ -85,10 +68,10 @@ def main():
         elapsed = time() - file_start
 
         print(
-            f"   🔸 rows processed: {rows_in_file:,}\n"
-            f"   🆕 new items in this file: {new_items:,}\n"
-            f"   📦 total unique items so far: {new_items_after:,}\n"
-            f"   ⏱️ file time: {elapsed:.2f}s"
+            f"   🔹 Rows processed: {rows_in_file:,}\n"
+            f"   🆕 New items in this file: {new_items:,}\n"
+            f"   📦 Total unique items so far: {new_items_after:,}\n"
+            f"   ⏱️ File time: {elapsed:.2f}s"
         )
 
     total_time = time() - start_time
@@ -101,10 +84,9 @@ def main():
     print(f"⚠️ Skipped rows: {skipped_rows:,}")
     print(f"⏱️ Total time: {total_time:.2f}s")
 
-    with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
-        json.dump(item_counter, f, indent=2)
-
-    print(f"\n💾 Saved item count mapping to:\n   {OUTPUT_FILE}")
+    # Save mapping to JSON
+    save_mapping_json(OUTPUT_FILE_JSON, item_counter)
+    print(f"\n💾 Saved JSON item count mapping to:\n   {OUTPUT_FILE_JSON}")
 
 
 if __name__ == "__main__":

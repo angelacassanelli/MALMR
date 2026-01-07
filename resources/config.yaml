@@ -3,8 +3,8 @@
 data:
   recommendations:
     recommendations_method: "itemknn"   # itemknn | bprmf
-    itemknn_path: data/recommendations/new/ItemKNN.tsv
-    bprmf_path: "data/recommendations/new/BPRMFBatch.tsv"
+    itemknn_path: data/recommendations/ItemKNN.tsv
+    bprmf_path: "data/recommendations/BPRMFBatch.tsv" # currently not used
 
   item_count_mapping_path: "data/processed/item_count_mapping.json"
   item_category_mapping_path: "data/processed/item_category_mapping.json"
@@ -50,7 +50,7 @@ heuristics:
 
 experimental_setup:
   n_users: 1
-  n_input_items: 5
+  n_input_items: 3
   n_output_items: null # use null for no cut
 
   n_random_items: 1

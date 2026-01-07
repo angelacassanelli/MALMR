@@ -77,29 +77,24 @@ SLM RERANKER expects the following data hierarchy:
       - `Tools_and_Home_Improvement.jsonl`
       
   - `recommendations/`: contains initial recommendation lists.
-    - `new/`: contains the latest recommendation outputs.
-      - `BPRMFBatch.tsv`
-      - `ItemKNN.tsv`
-    - `old/`: contains previous recommendation outputs.
-      - `BPRMFBatch.tsv`
-      - `ItemKNN.tsv`
-
+    - `BPRMFBatch.tsv`
+    - `ItemKNN.tsv`
 
 Processed files missing in `data/processed/`, can be generated using the provided scripts in `scripts/utils`:
 
 - **Item-category mapping:**  
   ```bash
-  python3 scripts/utils/build_item_category_mapping.py
+  python3 ./scripts/utils/build_item_category_mapping.py
   ```
 
 - **Item count mapping:**
   ```bash
-  python3 scripts/utils/build_item_count_mapping.py
+  python3 ./scripts/utils/build_item_count_mapping.py
   ```
 
 - **Items metadata & user profiles:**
   ```bash
-  python3 scripts/utils/build_items_metadata_users_profiles.py
+  python3 ./scripts/utils/build_items_metadata_users_profiles.py
   ```
 
 > ⚠️ All files should be correctly placed according to `config.yaml` **before running the reranker**.
@@ -196,5 +191,5 @@ It coordinates the orchestrator agent (LLM) with all specialist agents (SLMs) to
 
 🚀 Run the pipeline with:
 ```bash
-python3 scripts/slm_reranker/slm_reranker.py
+python3 ./scripts/slm_reranker/slm_reranker.py
 ```
