@@ -50,11 +50,11 @@ heuristics:
 
 experimental_setup:
   n_users: 1
-  n_input_items: 3
+  n_input_items: 20
   n_output_items: null # use null for no cut
 
   n_random_items: 1
-  n_most_popular_items: 3 
-  n_least_popular_items: 3
+  n_most_popular_items: 5
+  n_least_popular_items: 5
 
   merger_reward_type: "position_rewarded"  # position_rewarded | agent_weighted

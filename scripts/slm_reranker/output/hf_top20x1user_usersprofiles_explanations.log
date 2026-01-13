@@ -1,0 +1,236 @@
+🔍 User AEE3KHADLMHK3NFHPTSNM3TIQNJQ: 20 items
+✅ Sampled recommendations from /Users/angelacassanelli/Documents/tesi/SLMReranker/data/recommendations/ItemKNN.tsv for users IDs: ['AEE3KHADLMHK3NFHPTSNM3TIQNJQ']
+✅ Prompts loaded from /Users/angelacassanelli/Documents/tesi/SLMReranker/resources/prompts.yaml
+✅ Categories loaded: ['home_and_kitchen', 'clothing_shoes_and_jewellery', 'electronics', 'health_and_household', 'tools_and_home_improvement', 'patio_lawn_and_garden']
+✅ Heuristics loaded: ['fairness']
+
+🚀 Starting user AEE3KHADLMHK3NFHPTSNM3TIQNJQ @ 2026-01-11 23:19:45
+
+🔍 Loading model: Qwen/Qwen3-14B
+🔍 Loading model: Qwen/Qwen3-8B
+✅ Models loaded using huggingface_remote backend
+✅ Specialist Agents created: ['home_and_kitchen_agent', 'clothing_shoes_and_jewellery_agent', 'electronics_agent', 'health_and_household_agent', 'tools_and_home_improvement_agent', 'patio_lawn_and_garden_agent', 'fairness_agent']
+✅ Specialist Agent-Wrappers created: ['home_and_kitchen_agent_wrapper', 'clothing_shoes_and_jewellery_agent_wrapper', 'electronics_agent_wrapper', 'health_and_household_agent_wrapper', 'tools_and_home_improvement_agent_wrapper', 'patio_lawn_and_garden_agent_wrapper', 'fairness_agent_wrapper']
+✅ Orchestrator agent created
+
+================================== Ai Message ==================================
+Tool Calls:
+  dispatcher (chatcmpl-tool-94f18040bb7e4834a6578f627371287d)
+ Call ID: chatcmpl-tool-94f18040bb7e4834a6578f627371287d
+  Args:
+    items: ['B0BX9BVQ1X', 'B0C3DBMYDT', 'B0BGJRVZ2W', 'B0BZF9183Q', 'B0BW8TNG7Y', 'B0B18H33VC', 'B0BLXD4CSY', 'B0BSR8WJN5', 'B0BR7QKBG5', 'B0BZSYPRRH', 'B0BMX3YG7B', 'B0BYPKH38W', 'B0C43JXTYH', 'B0BJ7LFF4X', 'B0BHSR2B7Z', 'B0BX9Q3YKJ', 'B0BLVJCM7P', 'B0BFW71FT6', 'B0BTYQRRC4', 'B0BTDHVNNM']
+
+🔧 Invoking dispatcher tool...
+✅ Loaded global item-count mapping: 2439346 entries
+✅ Loaded item-category mapping: 2439346 entries
+🔍 Category 'Tools_and_Home_Improvement': 4 category items + 1 random items
+🔍 Category 'Home_and_Kitchen': 14 category items + 1 random items
+🔍 Category 'Electronics': 1 category items + 1 random items
+🔍 Category 'Patio_Lawn_and_Garden': 1 category items + 1 random items
+🔍 Least popular items (global count):
+    🔸 item B0BJ7LFF4X (global count: 128)
+    🔸 item B0BTYQRRC4 (global count: 161)
+    🔸 item B0BHSR2B7Z (global count: 164)
+    🔸 item B0BX9Q3YKJ (global count: 233)
+    🔸 item B0BZSYPRRH (global count: 245)
+================================= Tool Message =================================
+Name: dispatcher
+
+{"Tools_and_Home_Improvement": ["B0BX9BVQ1X", "B0BGJRVZ2W", "B0BR7QKBG5", "B0BX9Q3YKJ", "B0BMX3YG7B"], "Home_and_Kitchen": ["B0C3DBMYDT", "B0BZF9183Q", "B0BW8TNG7Y", "B0B18H33VC", "B0BLXD4CSY", "B0BSR8WJN5", "B0BMX3YG7B", "B0BYPKH38W", "B0C43JXTYH", "B0BJ7LFF4X", "B0BHSR2B7Z", "B0BLVJCM7P", "B0BFW71FT6", "B0BTDHVNNM", "B0BGJRVZ2W"], "Electronics": ["B0BZSYPRRH", "B0BJ7LFF4X"], "Patio_Lawn_and_Garden": ["B0BTYQRRC4", "B0BSR8WJN5"], "Least_Popular": ["B0BJ7LFF4X", "B0BTYQRRC4", "B0BHSR2B7Z", "B0BX9Q3YKJ", "B0BZSYPRRH"]}
+================================== Ai Message ==================================
+Tool Calls:
+  fairness_agent_wrapper (chatcmpl-tool-3ef59875c47b405d986bf609d00c0f84)
+ Call ID: chatcmpl-tool-3ef59875c47b405d986bf609d00c0f84
+  Args:
+    request: {"user_id": "AEE3KHADLMHK3NFHPTSNM3TIQNJQ", "items": ["B0BJ7LFF4X", "B0BTYQRRC4", "B0BHSR2B7Z", "B0BX9Q3YKJ", "B0BZSYPRRH"]}
+  home_and_kitchen_agent_wrapper (chatcmpl-tool-db12403c20b848d9aee094d461a4743d)
+ Call ID: chatcmpl-tool-db12403c20b848d9aee094d461a4743d
+  Args:
+    request: {"user_id": "AEE3KHADLMHK3NFHPTSNM3TIQNJQ", "items": ["B0C3DBMYDT", "B0BZF9183Q", "B0BW8TNG7Y", "B0B18H33VC", "B0BLXD4CSY", "B0BSR8WJN5", "B0BMX3YG7B", "B0BYPKH38W", "B0C43JXTYH", "B0BJ7LFF4X", "B0BHSR2B7Z", "B0BLVJCM7P", "B0BFW71FT6", "B0BTDHVNNM", "B0BGJRVZ2W"]}
+  clothing_shoes_and_jewellery_agent_wrapper (chatcmpl-tool-f0b0cff5c4f142b998c0ea8a6c845329)
+ Call ID: chatcmpl-tool-f0b0cff5c4f142b998c0ea8a6c845329
+  Args:
+    request: {"user_id": "AEE3KHADLMHK3NFHPTSNM3TIQNJQ", "items": []}
+  electronics_agent_wrapper (chatcmpl-tool-3984931bd5a5433cb970516e50b1e074)
+ Call ID: chatcmpl-tool-3984931bd5a5433cb970516e50b1e074
+  Args:
+    request: {"user_id": "AEE3KHADLMHK3NFHPTSNM3TIQNJQ", "items": ["B0BZSYPRRH", "B0BJ7LFF4X"]}
+  health_and_household_agent_wrapper (chatcmpl-tool-50be4062884a4c54b0a4f88464f42dbd)
+ Call ID: chatcmpl-tool-50be4062884a4c54b0a4f88464f42dbd
+  Args:
+    request: {"user_id": "AEE3KHADLMHK3NFHPTSNM3TIQNJQ", "items": []}
+  tools_and_home_improvement_agent_wrapper (chatcmpl-tool-e5fca482b83047059d84412d64d550b7)
+ Call ID: chatcmpl-tool-e5fca482b83047059d84412d64d550b7
+  Args:
+    request: {"user_id": "AEE3KHADLMHK3NFHPTSNM3TIQNJQ", "items": ["B0BX9BVQ1X", "B0BGJRVZ2W", "B0BR7QKBG5", "B0BX9Q3YKJ", "B0BMX3YG7B"]}
+  patio_lawn_and_garden_agent_wrapper (chatcmpl-tool-392df208a3d74bd9bf49f9668bdf1ca9)
+ Call ID: chatcmpl-tool-392df208a3d74bd9bf49f9668bdf1ca9
+  Args:
+    request: {"user_id": "AEE3KHADLMHK3NFHPTSNM3TIQNJQ", "items": ["B0BTYQRRC4", "B0BSR8WJN5"]}
+🤖 Invoking electronics_agent with request: {"user_id": "AEE3KHADLMHK3NFHPTSNM3TIQNJQ", "items": ["B0BZSYPRRH", "B0BJ7LFF4X"]}
+🤖 Invoking fairness_agent with request: {"user_id": "AEE3KHADLMHK3NFHPTSNM3TIQNJQ", "items": ["B0BJ7LFF4X", "B0BTYQRRC4", "B0BHSR2B7Z", "B0BX9Q3YKJ", "B0BZSYPRRH"]}
+🤖 Invoking health_and_household_agent with request: {"user_id": "AEE3KHADLMHK3NFHPTSNM3TIQNJQ", "items": []}
+🤖 Invoking clothing_shoes_and_jewellery_agent with request: {"user_id": "AEE3KHADLMHK3NFHPTSNM3TIQNJQ", "items": []}
+🤖 Invoking tools_and_home_improvement_agent with request: {"user_id": "AEE3KHADLMHK3NFHPTSNM3TIQNJQ", "items": ["B0BX9BVQ1X", "B0BGJRVZ2W", "B0BR7QKBG5", "B0BX9Q3YKJ", "B0BMX3YG7B"]}
+🤖 Invoking home_and_kitchen_agent with request: {"user_id": "AEE3KHADLMHK3NFHPTSNM3TIQNJQ", "items": ["B0C3DBMYDT", "B0BZF9183Q", "B0BW8TNG7Y", "B0B18H33VC", "B0BLXD4CSY", "B0BSR8WJN5", "B0BMX3YG7B", "B0BYPKH38W", "B0C43JXTYH", "B0BJ7LFF4X", "B0BHSR2B7Z", "B0BLVJCM7P", "B0BFW71FT6", "B0BTDHVNNM", "B0BGJRVZ2W"]}
+🤖 Invoking patio_lawn_and_garden_agent with request: {"user_id": "AEE3KHADLMHK3NFHPTSNM3TIQNJQ", "items": ["B0BTYQRRC4", "B0BSR8WJN5"]}
+================================= Tool Message =================================
+Name: clothing_shoes_and_jewellery_agent_wrapper
+
+
+
+{"ranked_items": [], "ranking_explanations": {}}
+================================= Tool Message =================================
+Name: health_and_household_agent_wrapper
+
+
+
+{
+  "ranked_items": [],
+  "ranking_explanations": {}
+}
+
+🔧 Invoking retrieve_items_metadata tool...
+🔧 Invoking retrieve_user_profile for user_id: AEE3KHADLMHK3NFHPTSNM3TIQNJQ...
+
+
+🔧 Invoking retrieve_user_profile for user_id: AEE3KHADLMHK3NFHPTSNM3TIQNJQ...
+
+🔧 Invoking retrieve_items_metadata tool...
+
+🔧 Invoking retrieve_items_metadata tool...
+
+🔧 Invoking retrieve_user_profile for user_id: AEE3KHADLMHK3NFHPTSNM3TIQNJQ...
+
+🔧 Invoking retrieve_user_profile for user_id: AEE3KHADLMHK3NFHPTSNM3TIQNJQ...
+
+🔧 Invoking retrieve_items_metadata tool...
+
+🔧 Invoking retrieve_user_profile for user_id: AEE3KHADLMHK3NFHPTSNM3TIQNJQ...
+
+🔧 Invoking retrieve_items_metadata tool...
+✅ User profile found for user_id: AEE3KHADLMHK3NFHPTSNM3TIQNJQ
+✅ User profile found for user_id: AEE3KHADLMHK3NFHPTSNM3TIQNJQ
+✅ Retrieved metadata for 2 items.
+✅ User profile found for user_id: AEE3KHADLMHK3NFHPTSNM3TIQNJQ
+✅ Retrieved metadata for 5 items.
+✅ User profile found for user_id: AEE3KHADLMHK3NFHPTSNM3TIQNJQ
+✅ User profile found for user_id: AEE3KHADLMHK3NFHPTSNM3TIQNJQ
+✅ Retrieved metadata for 15 items.
+✅ Retrieved metadata for 2 items.
+✅ Retrieved metadata for 5 items.
+================================= Tool Message =================================
+Name: electronics_agent_wrapper
+
+
+
+{
+  "ranked_items": ["B0BZSYPRRH", "B0BJ7LFF4X"],
+  "ranking_explanations": {
+    "B0BZSYPRRH": "This item is categorized under 'Electronics' with keywords like 'digital', 'wifi', and 'photo_frame' aligning with the user's semantic interests in electronics. Its metadata explicitly places it in the Electronics category path.",
+    "B0BJ7LFF4X": "While this item has a higher rating, it is categorized under 'Home & Kitchen' and focuses on home decor (curtains), which does not match the user's primary electronics category interest. Its keywords like 'curtains' and 'bedroom' further indicate lower relevance to electronics."
+  }
+}
+================================= Tool Message =================================
+Name: patio_lawn_and_garden_agent_wrapper
+
+
+
+{
+  "ranked_items": ["B0BTYQRRC4", "B0BSR8WJN5"],
+  "ranking_explanations": {
+    "B0BTYQRRC4": "This canopy tent is directly categorized under 'Patio, Lawn & Garden' with keywords like 'outdoor activities' and 'waterproof' matching the user's semantic interests in outdoor protection. Its high rating (4.7) and durable steel frame align with their preference for sturdy patio furniture.",
+    "B0BSR8WJN5": "While this bedding item falls under 'Home & Kitchen', its relevance to the Patio_Lawn_and_Garden category is lower compared to the canopy. However, it retains a mid-range rating (4.4) and shares some semantic overlap with 'comfort' and 'fabric' in the user's recent memory."
+  }
+}
+================================= Tool Message =================================
+Name: fairness_agent_wrapper
+
+
+
+{
+  "ranked_items": ["B0BJ7LFF4X", "B0BHSR2B7Z", "B0BX9Q3YKJ", "B0BTYQRRC4", "B0BZSYPRRH"],
+  "ranking_explanations": {
+    "B0BJ7LFF4X": "Ranked first due to strong alignment with the user's kitchen-focused semantic interests ('kitchen', 'blackout') and high interaction in Home & Kitchen category. Matches recent memory patterns for kitchen-related items.",
+    "B0BHSR2B7Z": "Second due to cellular shades' versatility for multiple rooms (including kitchen), matching the user's 'furniture' and 'room' interests. High rating (4.7) and blackout feature align with their preference for room-darkening solutions.",
+    "B0BX9Q3YKJ": "Third as a high-rated (4.7) Tools & Home Improvement item, matching the user's top priority category. Its 'luxury' and 'high pressure' features align with their recent purchase patterns for bathroom upgrades.",
+    "B0BTYQRRC4": "Fourth due to its outdoor utility (shade, waterproof) aligning with the user's 'Patio_Lawn_and_Garden' category interest, though lower priority than kitchen-centric items.",
+    "B0BZSYPRRH": "Last due to Electronics category alignment, but lower interaction count (31) compared to Home & Kitchen (112). While matching 'picture' keywords, it's secondary to more relevant home improvement needs."
+  }
+}
+================================= Tool Message =================================
+Name: home_and_kitchen_agent_wrapper
+
+
+
+{
+  "ranked_items": ["B0BJ7LFF4X", "B0BHSR2B7Z", "B0C3DBMYDT", "B0BLXD4CSY", "B0BSR8WJN5", "B0BMX3YG7B", "B0C43JXTYH", "B0BLVJCM7P", "B0BGJRVZ2W", "B0BTDHVNNM", "B0BYPKH38W", "B0BW8TNG7Y", "B0BFW71FT6", "B0B18H33VC", "B0BLVJCM7P"],
+  "ranking_explanations": {
+    "B0BJ7LFF4X": "High relevance for kitchen-specific blackout curtains matching user's semantic interest in 'kitchen' and recent memory of window treatments.",
+    "B0BHSR2B7Z": "Cellular shades align with window treatment interest and user's preference for 'room' and 'window' keywords in semantic profile.",
+    "B0C3DBMYDT": "Blackout curtains for bedroom match user's history with window treatments and 'comfort' keywords related to sleep.",
+    "B0BLXD4CSY": "Bedding set with pinstripes aligns with user's high engagement in bedding category and 'sleep' semantic interest.",
+    "B0BSR8WJN5": "Cotton sheets with breathable features match user's bedding preferences and 'cool' semantic interest.",
+    "B0BMX3YG7B": "Dinnerware set fits Home_and_Kitchen category with high average rating and 'dinnerware' relevance to dining area.",
+    "B0C43JXTYH": "Neck fan addresses 'cool' and 'air' keywords in semantic profile and matches user's recent fan rating.",
+    "B0BLVJCM7P": "Heated blanket satisfies 'comfort' and 'warm' interests with direct relevance to bedding category.",
+    "B0BGJRVZ2W": "Air filter aligns with 'tool' and 'current' semantic interests and fits Home_and_Kitchen's Tools_and_Home_Improvement subcategory.",
+    "B0BTDHVNNM": "Picture frame matches 'furniture' and 'home' interests with direct relevance to home décor category.",
+    "B0BYPKH38W": "Jute rug meets 'comfortable' and 'home' semantic interests with strong home décor relevance.",
+    "B0BW8TNG7Y": "Water bottle has moderate relevance as kitchen tool but lower priority compared to higher-ranking home décor items.",
+    "B0BFW71FT6": "Down comforter fits bedding category and 'warm' interest, though lower rating compared to other bedding options.",
+    "B0B18H33VC": "Sheer curtains for living room align with window treatment interest but lower priority than kitchen-specific options.",
+    "B0BLVJCM7P": "Duplicate entry for heated blanket (likely data error) re-ranked for completeness."
+  }
+}
+================================= Tool Message =================================
+Name: tools_and_home_improvement_agent_wrapper
+
+
+
+{
+  "ranked_items": ["B0BGJRVZ2W", "B0BX9BVQ1X", "B0BR7QKBG5", "B0BX9Q3YKJ", "B0BMX3YG7B"],
+  "ranking_explanations": {
+    "B0BGJRVZ2W": "Ranked first due to high user interaction in 'Tools_and_Home_Improvement' (112 interactions) and relevance to HVAC, a subcategory of home improvement. High rating (4.7) and keywords like 'air filter' align with user's semantic interests.",
+    "B0BX9BVQ1X": "Ranked second for its direct relevance to 'Tools_and_Home_Improvement' (safety gloves) and user's semantic interest in 'tool' and 'protection'. High average rating (4.7) and touchscreen functionality match their profile.",
+    "B0BR7QKBG5": "Ranked third as a bathroom fixture under 'Tools_and_Home_Improvement'. User's semantic interests in 'bathroom' and 'kitchen' make it relevant, along with its high rating (4.7) for luxury showerhead features.",
+    "B0BX9Q3YKJ": "Ranked fourth as a handheld showerhead under the same category. Its high rating (4.7) and features like 'high-pressure jets' align with user preferences for functional bathroom tools.",
+    "B0BMX3YG7B": "Ranked fifth despite high ratings (4.7) because it belongs to '
+================================== Ai Message ==================================
+Tool Calls:
+  merger (chatcmpl-tool-9e9dda27f0ba48bd8bdfdf9aa87468b1)
+ Call ID: chatcmpl-tool-9e9dda27f0ba48bd8bdfdf9aa87468b1
+  Args:
+    lists: [['B0BJ7LFF4X', 'B0BHSR2B7Z', 'B0BX9Q3YKJ', 'B0BTYQRRC4', 'B0BZSYPRRH'], ['B0BJ7LFF4X', 'B0BHSR2B7Z', 'B0C3DBMYDT', 'B0BLXD4CSY', 'B0BSR8WJN5', 'B0BMX3YG7B', 'B0C43JXTYH', 'B0BLVJCM7P', 'B0BGJRVZ2W', 'B0BTDHVNNM', 'B0BYPKH38W', 'B0BW8TNG7Y', 'B0BFW71FT6', 'B0B18H33VC', 'B0BLVJCM7P'], ['B0BZSYPRRH', 'B0BJ7LFF4X'], [], ['B0BGJRVZ2W', 'B0BX9BVQ1X', 'B0BR7QKBG5', 'B0BX9Q3YKJ', 'B0BMX3YG7B'], ['B0BTYQRRC4', 'B0BSR8WJN5']]
+
+🔧 Invoking merger tool...
+================================= Tool Message =================================
+Name: merger
+
+["B0BJ7LFF4X", "B0BTYQRRC4", "B0BZSYPRRH", "B0BGJRVZ2W", "B0BHSR2B7Z", "B0BSR8WJN5", "B0BX9Q3YKJ", "B0BX9BVQ1X", "B0BMX3YG7B", "B0C3DBMYDT", "B0BR7QKBG5", "B0BLXD4CSY", "B0BLVJCM7P", "B0C43JXTYH", "B0BTDHVNNM", "B0BYPKH38W", "B0BW8TNG7Y", "B0BFW71FT6", "B0B18H33VC"]
+================================== Ai Message ==================================
+
+
+
+The final reranked list of items, considering fairness and category relevance, is as follows:
+
+```json
+[
+  "B0BJ7LFF4X", "B0BTYQRRC4", "B0BZSYPRRH", "B0BGJRVZ2W", "B0BHSR2B7Z", 
+  "B0BSR8WJN5", "B0BX9Q3YKJ", "B0BX9BVQ1X", "B0BMX3YG7B", "B0C3DBMYDT", 
+  "B0BR7QKBG5", "B0BLXD4CSY", "B0BLVJCM7P", "B0C43JXTYH", "B0BTDHVNNM", 
+  "B0BYPKH38W", "B0BW8TNG7Y", "B0BFW71FT6", "B0B18H33VC"
+]
+```
+
+This list prioritizes items based on **fairness** (via the "Least_Popular" heuristic) while respecting category-specific relevance. Top items like `B0BJ7LFF4X` (Home & Kitchen) and `B0BGJRVZ2W` (Tools & Home Improvement) dominate due to high user interaction and heuristic alignment, while less popular items (e.g., `B0BTYQRRC4` from Patio/Lawn) are elevated to ensure balanced representation.
+
+🏁 Completed user AEE3KHADLMHK3NFHPTSNM3TIQNJQ @ 2026-01-11 23:25:34
+    ⏱️ Execution time for user AEE3KHADLMHK3NFHPTSNM3TIQNJQ: 5m 49.53s
+
+
+🏁 Done @ 2026-01-11 23:25:34
+    ⏱️ Total execution time: 5m 49.96s
+
+
++ $0.01 / $0.10 used this run.

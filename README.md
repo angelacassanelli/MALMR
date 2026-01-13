@@ -52,7 +52,7 @@ SLM RERANKER expects the following data hierarchy:
     - `item_count_mapping.json`: stores global popularity counts for items.  
     - `items_metadata.jsonl` & `users_profiles.jsonl`: detailed information about items and users.
 
-  - `raw/`: contains raw input datasets. The folder should be created manually, and all raw files must be downloaded and placed inside this folder, , preserving the subfolder structure.
+  - `raw/`: contains raw input datasets. The folder should be created manually, and all raw files must be downloaded and placed inside this folder, preserving the subfolder structure.
 
     - `metadata_5core/`: contains JSONL metadata files for the selected categories.
       - `Clothing_Shoes_and_Jewelry.jsonl`
