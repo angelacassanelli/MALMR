@@ -1,4 +1,4 @@
-import yaml, time
+import yaml, time, random
 from datetime import datetime
 from pathlib import Path
 from agents import create_specialist_agents, create_orchestrator_agent
@@ -16,8 +16,33 @@ PROMPTS_PATH = ROOT_DIR / "resources" / "prompts.yaml"
 
 def main():
     """
-    Main script to create specialist agents, wrap them as tools, create the orchestrator agent,
-    and run the orchestrator on a list of items.
+    Main script to run the multi-agent reranking pipeline.
+
+    This script performs the following steps:
+
+    1. Loads configuration and recommendations data from YAML/TSV files.
+    2. Samples a set of users and their input items, with a fixed seed for
+    reproducibility.
+    3. Loads prompt templates, categories, and heuristics.
+    4. Creates specialist agents (category or heuristic) and wraps them as tools.
+    5. Creates an orchestrator agent that coordinates the specialists.
+    6. Dispatches user items to specialist agents and merges their outputs.
+    7. Streams and prints the orchestrator's responses for each user.
+    8. Measures and prints execution time per user and overall.
+
+    Randomness and reproducibility:
+
+    - A global seed (from `experimental_setup.seed` in config.yaml, default=42)
+    ensures that user sampling is repeatable.
+    - The seed is updated per user (`seed + hash(user)`) to generate different
+    random items per user, but still reproducible across runs.
+    - Model generation is deterministic (`temperature=0`) so outputs are consistent.
+
+    Execution:
+
+    To run the script in background and log output, use:
+
+        nohup python3 -u ./scripts/slm_reranker/slm_reranker.py > ./scripts/slm_reranker/output/output_file.log &
     """
 
     start_time = time.time()
@@ -50,6 +75,9 @@ def main():
     
     n_users = EXPERIMENTAL_SETUP.get("n_users", 1)
     n_input_items = EXPERIMENTAL_SETUP.get("n_input_items", 20)
+
+    SEED = EXPERIMENTAL_SETUP.get("seed", 42) 
+    random.seed(SEED) 
 
     sampled_data = sample_user_items_as_string(recommendations_path, n_users=n_users, n_input_items=n_input_items)
     print(f"✅ Sampled recommendations from {recommendations_path} for users IDs: {list(sampled_data.keys())}")

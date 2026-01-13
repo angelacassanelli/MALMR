@@ -1,0 +1,166 @@
+🔍 User AGQTPCTX6JNCFLP4SNRNF6GCN2PA: 10 items
+✅ Sampled recommendations from /Users/angelacassanelli/Documents/tesi/SLMReranker/data/recommendations/ItemKNN.tsv for users IDs: ['AGQTPCTX6JNCFLP4SNRNF6GCN2PA']
+✅ Prompts loaded from /Users/angelacassanelli/Documents/tesi/SLMReranker/resources/prompts.yaml
+✅ Categories loaded: ['home_and_kitchen', 'clothing_shoes_and_jewellery', 'electronics', 'health_and_household', 'tools_and_home_improvement', 'patio_lawn_and_garden']
+✅ Heuristics loaded: ['fairness']
+
+🚀 Starting user AGQTPCTX6JNCFLP4SNRNF6GCN2PA @ 2026-01-13 23:50:03
+
+🔍 Loading model: Qwen/Qwen3-14B
+🔍 Loading model: Qwen/Qwen3-8B
+✅ Models loaded using huggingface_remote backend
+✅ Specialist Agents created: ['home_and_kitchen_agent', 'clothing_shoes_and_jewellery_agent', 'electronics_agent', 'health_and_household_agent', 'tools_and_home_improvement_agent', 'patio_lawn_and_garden_agent', 'fairness_agent']
+✅ Specialist Agent-Wrappers created: ['home_and_kitchen_agent_wrapper', 'clothing_shoes_and_jewellery_agent_wrapper', 'electronics_agent_wrapper', 'health_and_household_agent_wrapper', 'tools_and_home_improvement_agent_wrapper', 'patio_lawn_and_garden_agent_wrapper', 'fairness_agent_wrapper']
+✅ Orchestrator agent created
+
+================================== Ai Message ==================================
+Tool Calls:
+  dispatcher (chatcmpl-tool-f0d2d509014a438bbcd534838c4e13d2)
+ Call ID: chatcmpl-tool-f0d2d509014a438bbcd534838c4e13d2
+  Args:
+    user_id: AGQTPCTX6JNCFLP4SNRNF6GCN2PA
+    items: ['B07TVHSDMQ', 'B01K8B8YA8', 'B0B6QVLFHF', 'B07VSHHNB3', 'B075X8471B', 'B00QWO9P0O', 'B0BGNG1294', 'B07GZFM1ZM', 'B011BRUOMO', 'B0791TX5P5']
+
+🔧 Invoking dispatcher tool...
+✅ Loaded global item-count mapping: 2439346 entries
+✅ Loaded item-category mapping: 2439346 entries
+🔍 Category 'Clothing_Shoes_and_Jewelry': 1 category items + 1 random items
+🔍 Category 'Electronics': 6 category items + 1 random items
+🔍 Category 'Health_and_Household': 3 category items + 1 random items
+🔍 Least popular items (global count):
+    🔸 item B0B6QVLFHF (global count: 7003)
+    🔸 item B07VSHHNB3 (global count: 11042)
+    🔸 item B00QWO9P0O (global count: 12692)
+================================= Tool Message =================================
+Name: dispatcher
+
+{"Clothing_Shoes_and_Jewelry": ["B07TVHSDMQ", "B075X8471B"], "Electronics": ["B01K8B8YA8", "B075X8471B", "B0BGNG1294", "B07GZFM1ZM", "B011BRUOMO", "B0791TX5P5", "B0B6QVLFHF"], "Health_and_Household": ["B0B6QVLFHF", "B07VSHHNB3", "B00QWO9P0O", "B07GZFM1ZM"], "Least_Popular": ["B0B6QVLFHF", "B07VSHHNB3", "B00QWO9P0O"]}
+================================== Ai Message ==================================
+Tool Calls:
+  fairness_agent_wrapper (chatcmpl-tool-364846e54ac34ec3892cf3585eb1a512)
+ Call ID: chatcmpl-tool-364846e54ac34ec3892cf3585eb1a512
+  Args:
+    request: {"user_id": "AGQTPCTX6JNCFLP4SNRNF6GCN2PA", "items": ["B0B6QVLFHF", "B07VSHHNB3", "B00QWO9P0O"]}
+  clothing_shoes_and_jewellery_agent_wrapper (chatcmpl-tool-5b434661e0854589927f3485ef7c0edb)
+ Call ID: chatcmpl-tool-5b434661e0854589927f3485ef7c0edb
+  Args:
+    request: {"user_id": "AGQTPCTX6JNCFLP4SNRNF6GCN2PA", "items": ["B07TVHSDMQ", "B075X8471B"]}
+  electronics_agent_wrapper (chatcmpl-tool-c247c89c64aa4db382f6eacd8ed97b3b)
+ Call ID: chatcmpl-tool-c247c89c64aa4db382f6eacd8ed97b3b
+  Args:
+    request: {"user_id": "AGQTPCTX6JNCFLP4SNRNF6GCN2PA", "items": ["B01K8B8YA8", "B075X8471B", "B0BGNG1294", "B07GZFM1ZM", "B011BRUOMO", "B0791TX5P5", "B0B6QVLFHF"]}
+  health_and_household_agent_wrapper (chatcmpl-tool-a15d9f4893d64bb0a2cee8e9d203ffd5)
+ Call ID: chatcmpl-tool-a15d9f4893d64bb0a2cee8e9d203ffd5
+  Args:
+    request: {"user_id": "AGQTPCTX6JNCFLP4SNRNF6GCN2PA", "items": ["B0B6QVLFHF", "B07VSHHNB3", "B00QWO9P0O", "B07GZFM1ZM"]}
+🤖 Invoking electronics_agent with request: {"user_id": "AGQTPCTX6JNCFLP4SNRNF6GCN2PA", "items": ["B01K8B8YA8", "B075X8471B", "B0BGNG1294", "B07GZFM1ZM", "B011BRUOMO", "B0791TX5P5", "B0B6QVLFHF"]}
+🤖 Invoking clothing_shoes_and_jewellery_agent with request: {"user_id": "AGQTPCTX6JNCFLP4SNRNF6GCN2PA", "items": ["B07TVHSDMQ", "B075X8471B"]}🤖 Invoking health_and_household_agent with request: {"user_id": "AGQTPCTX6JNCFLP4SNRNF6GCN2PA", "items": ["B0B6QVLFHF", "B07VSHHNB3", "B00QWO9P0O", "B07GZFM1ZM"]}
+
+🤖 Invoking fairness_agent with request: {"user_id": "AGQTPCTX6JNCFLP4SNRNF6GCN2PA", "items": ["B0B6QVLFHF", "B07VSHHNB3", "B00QWO9P0O"]}
+
+🔧 Invoking retrieve_items_metadata tool...
+🔧 Invoking retrieve_user_profile for user_id: AGQTPCTX6JNCFLP4SNRNF6GCN2PA...
+
+
+🔧 Invoking retrieve_user_profile for user_id: AGQTPCTX6JNCFLP4SNRNF6GCN2PA...
+
+🔧 Invoking retrieve_items_metadata tool...
+
+🔧 Invoking retrieve_user_profile for user_id: AGQTPCTX6JNCFLP4SNRNF6GCN2PA...
+
+🔧 Invoking retrieve_items_metadata tool...
+
+🔧 Invoking retrieve_items_metadata tool...
+
+🔧 Invoking retrieve_user_profile for user_id: AGQTPCTX6JNCFLP4SNRNF6GCN2PA...
+✅ Retrieved metadata for 7 items.
+✅ Retrieved metadata for 3 items.
+✅ Retrieved metadata for 2 items.
+✅ Retrieved metadata for 4 items.
+✅ User profile found for user_id: AGQTPCTX6JNCFLP4SNRNF6GCN2PA✅ User profile found for user_id: AGQTPCTX6JNCFLP4SNRNF6GCN2PA
+✅ User profile found for user_id: AGQTPCTX6JNCFLP4SNRNF6GCN2PA
+
+✅ User profile found for user_id: AGQTPCTX6JNCFLP4SNRNF6GCN2PA
+================================= Tool Message =================================
+Name: fairness_agent_wrapper
+
+
+
+{
+  "ranked_items": ["B00QWO9P0O", "B07VSHHNB3", "B0B6QVLFHF"],
+  "ranking_explanations": {
+    "B00QWO9P0O": "Ranked first due to high average rating (4.7), large quantity (36 AA batteries) suitable for everyday devices like flashlights and clocks, and alignment with semantic interests in 'everyday' and 'professional' use. The 10-year shelf life and leak-free design match the user's preference for reliable, long-lasting products.",
+    "B07VSHHNB3": "Ranked second for high average rating (4.7), versatility in powering toys, remotes, and cameras, and relevance to the user's recent interaction with 'devices' and 'performance' keywords. The 20-pack size balances convenience with affordability for general use.",
+    "B0B6QVLFHF": "Ranked third as a specialized CR2032 lithium coin battery, which aligns with the user's semantic interest in 'watch' and 'power' keywords. While less versatile than AA/AAA, its high rating (4.8) and specific use case for small electronics like watches justify its inclusion."
+  }
+}
+================================= Tool Message =================================
+Name: clothing_shoes_and_jewellery_agent_wrapper
+
+
+
+{
+  "ranked_items": ["B07TVHSDMQ", "B075X8471B"],
+  "ranking_explanations": {
+    "B07TVHSDMQ": "This item is ranked first as it belongs to the Clothing category (specifically T-Shirts) and matches the user's semantic interests in 'ballet' and 'skirt' (related to apparel). Its metadata confirms it's in the Clothing_Shoes_and_Jewelry category path.",
+    "B075X8471B": "This item is ranked second despite being in the Electronics category because the user has high interaction counts in Electronics (avg rating 4.88) and semantic interests in 'router', 'wifi', and 'light' (aligned with smart home devices). However, it does not belong to the Clothing_Shoes_and_Jewelry category."
+  }
+}
+================================= Tool Message =================================
+Name: electronics_agent_wrapper
+
+
+
+{
+  "ranked_items": ["B07GZFM1ZM", "B01K8B8YA8", "B0791TX5P5", "B075X8471B", "B0BGNG1294", "B011BRUOMO", "B0B6QVLFHF"],
+  "ranking_explanations": {
+    "B07GZFM1ZM": "Ranked first as a high-rated Fire TV Stick 4K with Dolby Vision, matching the user's interest in 'wifi' and streaming media, which aligns with their recent purchases.",
+    "B01K8B8YA8": "Ranked second as an Echo Dot (Alexa-enabled) with strong ratings, directly matching the user's semantic interests in 'router', 'wifi', and 'smart home' devices.",
+    "B0791TX5P5": "Ranked third as a Fire TV Stick with Alexa, complementing the user's preference for streaming and Alexa integration, though slightly less advanced than the 4K version.",
+    "B075X8471B": "Ranked fourth as a Fire TV Stick with Alexa, providing a reliable streaming option that aligns with the user's history of interacting with Amazon Devices.",
+    "B0BGNG1294": "Ranked fifth as an HDMI cable essential for connecting devices like smart speakers or TVs, supporting the user's electronics ecosystem.",
+    "B011BRUOMO": "Ranked sixth as a microSD card for storage expansion, relevant to the user's interest in 'memory' and 'smartphone' usage.",
+    "B0B6QVLFHF": "Ranked last as batteries for devices like night lights or remotes, though less directly tied to the Electronics category, but included as a supportive item."
+  }
+}
+================================= Tool Message =================================
+Name: health_and_household_agent_wrapper
+
+
+
+{
+  "ranked_items": ["B00QWO9P0O", "B07VSHHNB3", "B0B6QVLFHF", "B07GZFM1ZM"],
+  "ranking_explanations": {
+    "B00QWO9P0O": "Ranked first due to high relevance to the user's semantic interests in 'everyday' and 'leak-free' products. AA batteries align with household device needs, and the 4.7 average rating reflects strong user trust.",
+    "B07VSHHNB3": "Ranked second for its 4.7 average rating and versatility in powering devices like toys, remotes, and cameras. Keywords like 'reliable performance' match the user's preference for dependable products.",
+    "B0B6QVLFHF": "Ranked third for its 4.8 average rating and specific relevance to watch batteries, aligning with the user's interest in 'light' and 'night_light' semantic keywords.",
+    "B07GZFM1ZM": "Ranked last as it belongs to the Amazon Devices category, not Health_and_Household. While 'stream' and 'watch' keywords match some interests, its category mismatch reduces relevance."
+  }
+}
+================================== Ai Message ==================================
+Tool Calls:
+  merger (chatcmpl-tool-f0a471f961f543ada9c21f685bcc0c55)
+ Call ID: chatcmpl-tool-f0a471f961f543ada9c21f685bcc0c55
+  Args:
+    lists: [['B00QWO9P0O', 'B07VSHHNB3', 'B0B6QVLFHF'], ['B07TVHSDMQ', 'B075X8471B'], ['B07GZFM1ZM', 'B01K8B8YA8', 'B0791TX5P5', 'B075X8471B', 'B0BGNG1294', 'B011BRUOMO', 'B0B6QVLFHF'], ['B00QWO9P0O', 'B07VSHHNB3', 'B0B6QVLFHF', 'B07GZFM1ZM']]
+
+🔧 Invoking merger tool...
+================================= Tool Message =================================
+Name: merger
+
+["B00QWO9P0O", "B07GZFM1ZM", "B07VSHHNB3", "B07TVHSDMQ", "B0B6QVLFHF", "B075X8471B", "B01K8B8YA8", "B0791TX5P5", "B0BGNG1294", "B011BRUOMO"]
+================================== Ai Message ==================================
+
+
+
+```json
+["B00QWO9P0O", "B07GZFM1ZM", "B07VSHHNB3", "B07TVHSDMQ", "B0B6QVLFHF", "B075X8471B", "B01K8B8YA8", "B0791TX5P5", "B0BGNG1294", "B011BRUOMO"]
+```
+
+🏁 Completed user AGQTPCTX6JNCFLP4SNRNF6GCN2PA @ 2026-01-14 00:01:10
+    ⏱️ Execution time for user AGQTPCTX6JNCFLP4SNRNF6GCN2PA: 11m 7.14s
+
+
+🏁 Done @ 2026-01-14 00:01:10
+    ⏱️ Total execution time: 11m 7.58s
+

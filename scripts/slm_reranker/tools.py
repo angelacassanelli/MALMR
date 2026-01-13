@@ -1,4 +1,4 @@
-import json, yaml, random
+import json, yaml, random, hashlib
 from pathlib import Path
 from enum import Enum
 from collections import defaultdict
@@ -31,6 +31,7 @@ METADATA_PATH = ROOT_DIR / DATA_CONFIG.get("items_metadata_path")
 PROFILES_PATH = ROOT_DIR / DATA_CONFIG.get("users_profiles_path")
 
 EXPERIMENTAL_SETUP = CONFIG.get("experimental_setup")
+SEED = EXPERIMENTAL_SETUP.get("seed", 42) 
 
 n_random_items = EXPERIMENTAL_SETUP.get("n_random_items", 0)
 n_most_popular_items = EXPERIMENTAL_SETUP.get("n_most_popular_items", 0)
@@ -42,7 +43,7 @@ merger_reward_type = EXPERIMENTAL_SETUP.get("merger_reward_type", MergerRewardTy
 ## Orchestrator' tools 
 
 @tool
-def dispatcher(items: list[str]) -> dict:
+def dispatcher(user_id: str, items: list[str]) -> dict:
     """
     Dispatch input items to specialist sub-agents in a multi-agent reranking system.
 
@@ -66,6 +67,11 @@ def dispatcher(items: list[str]) -> dict:
     """
 
     print("\n🔧 Invoking dispatcher tool...")
+
+    # Set a deterministic seed per user so their random items 
+    # are consistent across runs but differ between users
+    user_seed = int(hashlib.md5(user_id.encode()).hexdigest(), 16) % 10**8
+    random.seed(SEED + user_seed)
 
     # Load global mappings
     with open(ITEM_COUNT_MAPPING_PATH, "r", encoding="utf-8") as f:
