@@ -1,4 +1,5 @@
 import random
+import pandas as pd
 from collections import defaultdict
 
 
@@ -18,7 +19,7 @@ def format_duration(seconds: float) -> str:
     return " ".join(parts)
 
 
-def sample_user_items_as_string(file_path, n_users, n_input_items):
+def extract_items_for_sampled_users(file_path, n_users, n_input_items):
     """
     Sample random users from a TSV file and return their items as comma-separated strings.
 
@@ -58,6 +59,80 @@ def sample_user_items_as_string(file_path, n_users, n_input_items):
     for user in sampled_users:
         items = user_items[user]
         total_items = len(items)
+
+        if total_items < n_input_items:
+            print(f"⚠️ Requested {n_input_items} but user {user} has only {total_items} items: using all available items")
+            items_for_user = items
+        else:
+            items_for_user = items[:n_input_items]
+
+        print(f"🔍 User {user}: {len(items_for_user)} items")
+        sampled_data[user] = ", ".join(items_for_user)
+
+    return sampled_data
+
+
+def extract_items_for_sampled_users_by_quartile(recommendations_file, sampled_users_file, n_users_per_quartile, n_input_items):
+    """
+    Extract items for a random subset of users per quartile from a TSV file.
+
+    Instead of using all users in `sampled_users_file`, this function:
+    1️⃣ Reads users with their quartile info.
+    2️⃣ Samples `n_users_per_quartile` users randomly from each quartile (seeded for reproducibility).
+    3️⃣ Extracts items for those sampled users from `recommendations_file`.
+
+    Args:
+        recommendations_file (str or Path): Path to recommendations TSV (no header, columns: user_id, item_id, ...).
+        sampled_users_file (str or Path): TSV with columns ['user_id', 'quartile', 'num_ratings'].
+        n_input_items (int): Maximum number of items to return per user.
+        n_users_per_quartile (int): Number of random users to sample from each quartile.
+        seed (int): Random seed for reproducibility.
+
+    Returns:
+        dict: Mapping {user_id: "item1, item2, ..."}.
+    """
+
+    # Load users with quartile info
+    users_df = pd.read_csv(sampled_users_file, sep="\t")
+    print(f"📌 Loaded {len(users_df)} users with quartile info")
+
+    # Sample n users per quartile
+    sampled_users = []
+    for q in sorted(users_df['quartile'].unique()):
+        quartile_users = users_df[users_df['quartile'] == q]['user_id'].tolist()
+        n_sample = min(n_users_per_quartile, len(quartile_users))
+        sampled_users_q = random.sample(quartile_users, n_sample)
+        sampled_users.extend(sampled_users_q)
+        print(f"🎯 Quartile {q}: sampled {n_sample} users")
+
+    sampled_users_set = set(sampled_users)
+    print(f"✅ Total sampled users: {len(sampled_users_set)}")
+
+    # Read recommendations file and extract items only for sampled users
+    user_items = defaultdict(list)
+    with open(recommendations_file, "r", encoding="utf-8") as f:
+        skipped = 0
+        for line in f:
+            parts = line.strip().split("\t")
+            if len(parts) < 2:
+                skipped += 1
+                continue
+            user, item = parts[0], parts[1]
+            if user in sampled_users_set:
+                user_items[user].append(item)
+    if skipped:
+        print(f"⚠️ Skipped {skipped} malformed lines in {recommendations_file}")
+
+    # Convert lists of items to comma-separated strings, limit to n_input_items
+    sampled_data = {}
+    for user in sampled_users_set:
+        items = user_items.get(user, [])
+        total_items = len(items)
+
+        if total_items == 0:
+            print(f"⚠️ User {user} not found in recommendations file")
+            sampled_data[user] = ""
+            continue
 
         if total_items < n_input_items:
             print(f"⚠️ Requested {n_input_items} but user {user} has only {total_items} items: using all available items")

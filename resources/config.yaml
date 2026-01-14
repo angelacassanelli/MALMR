@@ -6,6 +6,7 @@ data:
     itemknn_path: data/recommendations/ItemKNN.tsv
     bprmf_path: "data/recommendations/BPRMFBatch.tsv" # currently not used
 
+  sampled_users_path: "data/processed/users_per_quartile.tsv"
   item_count_mapping_path: "data/processed/item_count_mapping.json"
   item_category_mapping_path: "data/processed/item_category_mapping.json"
   items_metadata_path: "data/processed/items_metadata.jsonl"
@@ -52,7 +53,8 @@ experimental_setup:
   seed: 42 
 
   n_users: 1
-  n_input_items: 10
+  n_users_per_quartile: 25
+  n_input_items: 20
   n_output_items: null # use null for no cut
 
   n_random_items: 1

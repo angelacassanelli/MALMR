@@ -5,7 +5,7 @@ from agents import create_specialist_agents, create_orchestrator_agent
 from agent_wrappers import create_agent_wrappers
 from models import load_models
 from tools import dispatcher, merger, retrieve_items_metadata, retrieve_user_profile
-from utils import format_duration, sample_user_items_as_string
+from utils import format_duration, extract_items_for_sampled_users, extract_items_for_sampled_users_by_quartile
 
 
 WORKING_DIR = Path(__file__).resolve().parent  # slm_reranker
@@ -70,16 +70,20 @@ def main():
 
     recommendations_path = ROOT_DIR / recommendation_method_paths[recommendation_method]
     
+    sampled_users_path = ROOT_DIR / DATA.get("sampled_users_path")
+
     ## Load experimental setup
     EXPERIMENTAL_SETUP = CONFIG.get("experimental_setup")
     
     n_users = EXPERIMENTAL_SETUP.get("n_users", 1)
+    n_users_per_quartile = EXPERIMENTAL_SETUP.get("n_users_per_quartile", 25)
     n_input_items = EXPERIMENTAL_SETUP.get("n_input_items", 20)
 
     SEED = EXPERIMENTAL_SETUP.get("seed", 42) 
     random.seed(SEED) 
 
-    sampled_data = sample_user_items_as_string(recommendations_path, n_users=n_users, n_input_items=n_input_items)
+    # sampled_data = extract_items_for_sampled_users(recommendations_path, n_users=n_users, n_input_items=n_input_items) # use for random users sampling
+    sampled_data = extract_items_for_sampled_users_by_quartile(recommendations_path, sampled_users_path, n_users_per_quartile=n_users_per_quartile, n_input_items=n_input_items) # use for sampled users per percentiles
     print(f"✅ Sampled recommendations from {recommendations_path} for users IDs: {list(sampled_data.keys())}")
 
 
@@ -128,10 +132,9 @@ def main():
 
     orchestrator_tools = [dispatcher, merger]
 
-    for user, items in sampled_data.items():
-
+    for i, (user, items) in enumerate(sampled_data.items(), start=1):
         user_start_time = time.time()
-        print(f"\n🚀 Starting user {user} @ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+        print(f"\n🚀 #{i} Starting user {user} @ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
 
         ## Load models
         llm, slm = load_models(config=CONFIG)
