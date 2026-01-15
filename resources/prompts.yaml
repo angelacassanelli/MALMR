@@ -115,13 +115,16 @@ orchestrator_agent_prompt: |
   - Dispatcher: splits the input items into subsets for each agent.
   - Category agent tools: rerank items per category.
   - Heuristic agent tools: rerank items according to heuristics.
-  - Merger: combines reranked lists using position_rewarded rewards.
+  - Merger: combines reranked lists using position_rewarded or agent_weighted rewards.
 
   TASKS:
   1. Call the Dispatcher tool first to split input items.
   2. Always invoke all heuristic agents on the least popular items.
   3. Invoke each category agent only if items exist for that category.
-  4. Collect reranked lists from all sub-agents and pass them to the Merger tool.
+  4. Collect reranked lists from all sub-agents and create a dictionary where:
+       - keys are the names of the agents that produced each list,
+       - values are their corresponding reranked item lists.
+     Pass this dictionary as 'partial_lists' to the Merger tool.
   5. Return the merged final ranking as a simple ordered list of items (JSON array).
 
   RULES:

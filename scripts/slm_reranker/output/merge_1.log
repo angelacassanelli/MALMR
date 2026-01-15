@@ -1,0 +1,174 @@
+🔍 User AGQTPCTX6JNCFLP4SNRNF6GCN2PA: 5 items
+✅ Sampled recommendations from /Users/angelacassanelli/Documents/tesi/SLMReranker/data/recommendations/ItemKNN.tsv for users IDs: ['AGQTPCTX6JNCFLP4SNRNF6GCN2PA']
+✅ Prompts loaded from /Users/angelacassanelli/Documents/tesi/SLMReranker/resources/prompts.yaml
+✅ Categories loaded: ['home_and_kitchen', 'clothing_shoes_and_jewellery', 'electronics', 'health_and_household', 'tools_and_home_improvement', 'patio_lawn_and_garden']
+✅ Heuristics loaded: ['fairness']
+
+🚀 #1 Starting user AGQTPCTX6JNCFLP4SNRNF6GCN2PA @ 2026-01-15 17:10:28
+
+🔍 Loading model: Qwen/Qwen3-14B
+🔍 Loading model: Qwen/Qwen3-8B
+✅ Models loaded using huggingface_remote backend
+✅ Specialist Agents created: ['home_and_kitchen_agent', 'clothing_shoes_and_jewellery_agent', 'electronics_agent', 'health_and_household_agent', 'tools_and_home_improvement_agent', 'patio_lawn_and_garden_agent', 'fairness_agent']
+✅ Specialist Agent-Wrappers created: ['home_and_kitchen_agent_wrapper', 'clothing_shoes_and_jewellery_agent_wrapper', 'electronics_agent_wrapper', 'health_and_household_agent_wrapper', 'tools_and_home_improvement_agent_wrapper', 'patio_lawn_and_garden_agent_wrapper', 'fairness_agent_wrapper']
+✅ Orchestrator agent created
+
+================================== Ai Message ==================================
+Tool Calls:
+  dispatcher (chatcmpl-tool-593ad9ca3ded4244b5683accd874590d)
+ Call ID: chatcmpl-tool-593ad9ca3ded4244b5683accd874590d
+  Args:
+    user_id: AGQTPCTX6JNCFLP4SNRNF6GCN2PA
+    items: ['B07TVHSDMQ', 'B01K8B8YA8', 'B0B6QVLFHF', 'B07VSHHNB3', 'B075X8471B']
+
+🔧 Invoking dispatcher tool...
+✅ Loaded global item-count mapping: 2439346 entries
+✅ Loaded item-category mapping: 2439346 entries
+🔍 Category 'Clothing_Shoes_and_Jewelry': 1 category items + 1 random items
+🔍 Category 'Electronics': 2 category items + 1 random items
+🔍 Category 'Health_and_Household': 2 category items + 1 random items
+🔍 Least popular items (global count):
+    🔸 item B0B6QVLFHF (global count: 7003)
+    🔸 item B07VSHHNB3 (global count: 11042)
+    🔸 item B01K8B8YA8 (global count: 39313)
+================================= Tool Message =================================
+Name: dispatcher
+
+{"Clothing_Shoes_and_Jewelry": ["B07TVHSDMQ", "B0B6QVLFHF"], "Electronics": ["B01K8B8YA8", "B075X8471B", "B07VSHHNB3"], "Health_and_Household": ["B0B6QVLFHF", "B07VSHHNB3", "B07TVHSDMQ"], "Least_Popular": ["B0B6QVLFHF", "B07VSHHNB3", "B01K8B8YA8"]}
+================================== Ai Message ==================================
+Tool Calls:
+  clothing_shoes_and_jewellery_agent_wrapper (chatcmpl-tool-a7871adf6f4b452789ab07cb91ec62f3)
+ Call ID: chatcmpl-tool-a7871adf6f4b452789ab07cb91ec62f3
+  Args:
+    request: {"user_id": "AGQTPCTX6JNCFLP4SNRNF6GCN2PA", "items": ["B07TVHSDMQ", "B0B6QVLFHF"]}
+🤖 Invoking clothing_shoes_and_jewellery_agent with request: {"user_id": "AGQTPCTX6JNCFLP4SNRNF6GCN2PA", "items": ["B07TVHSDMQ", "B0B6QVLFHF"]}
+
+🔧 Invoking retrieve_user_profile for user_id: AGQTPCTX6JNCFLP4SNRNF6GCN2PA...
+
+🔧 Invoking retrieve_items_metadata tool...
+✅ Retrieved metadata for 2 items.
+✅ User profile found for user_id: AGQTPCTX6JNCFLP4SNRNF6GCN2PA
+================================= Tool Message =================================
+Name: clothing_shoes_and_jewellery_agent_wrapper
+
+
+
+{
+  "ranked_items": ["B07TVHSDMQ", "B0B6QVLFHF"],
+  "ranking_explanations": {
+    "B07TVHSDMQ": "This item is explicitly categorized under 'Clothing, Shoes & Jewelry' with a high average rating (4.7) and contains keywords like 'tshirt' and 'civil engineer' which align with the user's semantic interests in themed clothing items.",
+    "B0B6QVLFHF": "While this battery item has a high average rating (4.8), it falls under the 'Health & Personal Care' category. Although the user has shown interest in health-related products, this item's relevance to the 'Clothing_Shoes_and_Jewelry' category is lower compared to the first item."
+  }
+}
+================================== Ai Message ==================================
+Tool Calls:
+  electronics_agent_wrapper (chatcmpl-tool-e6a398ad01ab4882be62fd83b07cad91)
+ Call ID: chatcmpl-tool-e6a398ad01ab4882be62fd83b07cad91
+  Args:
+    request: {"user_id": "AGQTPCTX6JNCFLP4SNRNF6GCN2PA", "items": ["B01K8B8YA8", "B075X8471B", "B07VSHHNB3"]}
+🤖 Invoking electronics_agent with request: {"user_id": "AGQTPCTX6JNCFLP4SNRNF6GCN2PA", "items": ["B01K8B8YA8", "B075X8471B", "B07VSHHNB3"]}
+
+🔧 Invoking retrieve_items_metadata tool...
+
+🔧 Invoking retrieve_user_profile for user_id: AGQTPCTX6JNCFLP4SNRNF6GCN2PA...
+✅ Retrieved metadata for 3 items.
+✅ User profile found for user_id: AGQTPCTX6JNCFLP4SNRNF6GCN2PA
+================================= Tool Message =================================
+Name: electronics_agent_wrapper
+
+
+
+{
+  "ranked_items": ["B01K8B8YA8", "B075X8471B", "B07VSHHNB3"],
+  "ranking_explanations": {
+    "B01K8B8YA8": "This Echo Dot (2nd Generation) is ranked first because it is an Amazon Device with strong semantic alignment to the user's interests in 'voice-controlled' and 'smart home' technology, which matches their recent interactions with 'router', 'wifi', and 'light' related terms. It also falls under the broader Electronics category.",
+    "B075X8471B": "The Fire TV Stick with Alexa Voice Remote is ranked second as it is another Amazon Device that aligns with the user's demonstrated preference for Alexa-enabled products. Its keywords like 'alexa' and 'voice remote' directly match the user's semantic interests and fit within the Electronics category.",
+    "B07VSHHNB3": "The Amazon Basics AAA batteries are ranked third because, while they belong to the Health & Personal Care category, they are semantically related to 'devices' and 'performance' terms in the user's profile. They may be relevant for powering smart home devices or electronics mentioned in the user's recent interactions."
+  }
+}
+================================== Ai Message ==================================
+Tool Calls:
+  health_and_household_agent_wrapper (chatcmpl-tool-7eadbd88cfe544f39d4148c2a3d00a7a)
+ Call ID: chatcmpl-tool-7eadbd88cfe544f39d4148c2a3d00a7a
+  Args:
+    request: {"user_id": "AGQTPCTX6JNCFLP4SNRNF6GCN2PA", "items": ["B0B6QVLFHF", "B07VSHHNB3", "B07TVHSDMQ"]}
+🤖 Invoking health_and_household_agent with request: {"user_id": "AGQTPCTX6JNCFLP4SNRNF6GCN2PA", "items": ["B0B6QVLFHF", "B07VSHHNB3", "B07TVHSDMQ"]}
+
+🔧 Invoking retrieve_items_metadata tool...
+🔧 Invoking retrieve_user_profile for user_id: AGQTPCTX6JNCFLP4SNRNF6GCN2PA...
+
+✅ Retrieved metadata for 3 items.
+✅ User profile found for user_id: AGQTPCTX6JNCFLP4SNRNF6GCN2PA
+================================= Tool Message =================================
+Name: health_and_household_agent_wrapper
+
+
+
+{
+  "ranked_items": ["B0B6QVLFHF", "B07VSHHNB3", "B07TVHSDMQ"],
+  "ranking_explanations": {
+    "B0B6QVLFHF": "Ranked first due to direct relevance to Health_and_Household category (Household Batteries), alignment with user's semantic interests in 'batteries' and 'light', and high average rating (4.8). Matches the user's recent interaction pattern with high-rated battery products.",
+    "B07VSHHNB3": "Ranked second as a top-rated (4.7) Health_and_Household item in the Battery category, matching the user's semantic interests in 'batteries' and 'alkaline'. High interaction count in related categories reinforces its relevance.",
+    "B07TVHSDMQ": "Ranked third despite being in the Clothing category because it's the only item with 'tshirt' and 'clothing' keywords in semantic profile. While less relevant to Health_and_Household, the user's profile shows some interaction with Clothing_Shoes_and_Jewelry category."
+  }
+}
+================================== Ai Message ==================================
+Tool Calls:
+  fairness_agent_wrapper (chatcmpl-tool-b065b968e3dc41a6b91e053c4dc71266)
+ Call ID: chatcmpl-tool-b065b968e3dc41a6b91e053c4dc71266
+  Args:
+    request: {"user_id": "AGQTPCTX6JNCFLP4SNRNF6GCN2PA", "items": ["B0B6QVLFHF", "B07VSHHNB3", "B01K8B8YA8"]}
+🤖 Invoking fairness_agent with request: {"user_id": "AGQTPCTX6JNCFLP4SNRNF6GCN2PA", "items": ["B0B6QVLFHF", "B07VSHHNB3", "B01K8B8YA8"]}
+
+🔧 Invoking retrieve_items_metadata tool...
+🔧 Invoking retrieve_user_profile for user_id: AGQTPCTX6JNCFLP4SNRNF6GCN2PA...
+
+✅ Retrieved metadata for 3 items.
+✅ User profile found for user_id: AGQTPCTX6JNCFLP4SNRNF6GCN2PA
+================================= Tool Message =================================
+Name: fairness_agent_wrapper
+
+
+
+{
+  "ranked_items": ["B01K8B8YA8", "B07VSHHNB3", "B0B6QVLFHF"],
+  "ranking_explanations": {
+    "B01K8B8YA8": "Ranked first as it matches the user's semantic interests in 'smart', 'wifi', and 'alexa' while falling under the 'Electronics' category with a high average rating (4.88). The user's long-term preference for Electronics (avg rating 4.88) and recent memory of high-rated devices aligns strongly with this item.",
+    "B07VSHHNB3": "Ranked second due to its high rating (4.7) and large rating count (692420), fitting the user's 'Health & Household' category preference. Amazon Basics is a trusted brand, and the product's versatility for multiple devices matches the user's semantic interests in 'reliable' and 'performance'.",
+    "B0B6QVLFHF": "Ranked third as it aligns with the user's 'Health & Household' category preference and has a high average rating (4.8). Energizer is a known brand, and the product's relevance to 'batteries' and 'devices' matches the user's semantic profile, though it has fewer reviews compared to the second item."
+  }
+}
+================================== Ai Message ==================================
+Tool Calls:
+  merger (chatcmpl-tool-eb22e63fe6794a83a34ae6e4115236e2)
+ Call ID: chatcmpl-tool-eb22e63fe6794a83a34ae6e4115236e2
+  Args:
+    partial_lists: {'clothing_shoes_and_jewellery_agent_wrapper': ['B07TVHSDMQ', 'B0B6QVLFHF'], 'electronics_agent_wrapper': ['B01K8B8YA8', 'B075X8471B', 'B07VSHHNB3'], 'health_and_household_agent_wrapper': ['B0B6QVLFHF', 'B07VSHHNB3', 'B07TVHSDMQ'], 'fairness_agent_wrapper': ['B01K8B8YA8', 'B07VSHHNB3', 'B0B6QVLFHF']}
+
+🔧 Invoking merger tool...
+================================= Tool Message =================================
+Name: merger
+
+["B01K8B8YA8", "B0B6QVLFHF", "B07TVHSDMQ", "B07VSHHNB3", "B075X8471B"]
+================================== Ai Message ==================================
+
+
+
+The final reranked list of items for user ID AGQTPCTX6JNCFLP4SNRNF6GCN2PA is:
+
+```json
+["B01K8B8YA8", "B0B6QVLFHF", "B07TVHSDMQ", "B07VSHHNB3", "B075X8471B"]
+```
+
+This ranking balances:
+- **Category relevance** (Electronics, Health & Household, Clothing)
+- **Fairness** (ensuring no category is overrepresented)
+- **User preferences** (prioritizing high-rated, semantically relevant items)
+
+🏁 Completed user AGQTPCTX6JNCFLP4SNRNF6GCN2PA @ 2026-01-15 17:23:42
+    ⏱️ Execution time for user AGQTPCTX6JNCFLP4SNRNF6GCN2PA: 13m 13.53s
+
+
+🏁 Done @ 2026-01-15 17:23:42
+    ⏱️ Total execution time: 13m 13.94s
+

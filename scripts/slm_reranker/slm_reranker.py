@@ -82,8 +82,8 @@ def main():
     SEED = EXPERIMENTAL_SETUP.get("seed", 42) 
     random.seed(SEED) 
 
-    # sampled_data = extract_items_for_sampled_users(recommendations_path, n_users=n_users, n_input_items=n_input_items) # use for random users sampling
-    sampled_data = extract_items_for_sampled_users_by_quartile(recommendations_path, sampled_users_path, n_users_per_quartile=n_users_per_quartile, n_input_items=n_input_items) # use for sampled users per percentiles
+    sampled_data = extract_items_for_sampled_users(recommendations_path, n_users=n_users, n_input_items=n_input_items) # use for random users sampling
+    # sampled_data = extract_items_for_sampled_users_by_quartile(recommendations_path, sampled_users_path, n_users_per_quartile=n_users_per_quartile, n_input_items=n_input_items) # use for sampled users per percentiles
     print(f"✅ Sampled recommendations from {recommendations_path} for users IDs: {list(sampled_data.keys())}")
 
 

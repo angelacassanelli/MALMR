@@ -38,7 +38,7 @@ n_most_popular_items = EXPERIMENTAL_SETUP.get("n_most_popular_items", 0)
 n_least_popular_items = EXPERIMENTAL_SETUP.get("n_least_popular_items", 0)
 n_output_items = EXPERIMENTAL_SETUP.get("n_output_items", None)
 merger_reward_type = EXPERIMENTAL_SETUP.get("merger_reward_type", MergerRewardType.POSITION_REWARDED)
-
+agent_weights = EXPERIMENTAL_SETUP.get("agent_weights", None)
 
 ## Orchestrator' tools 
 
@@ -128,39 +128,75 @@ def dispatcher(user_id: str, items: list[str]) -> dict:
     return result
 
 
+# @tool
+# def merger(lists: list[list[str]]) -> list[str]:
+#     """
+#     Merge multiple ranked lists into a single ranked list using position_rewarded rewards.
+
+#     Each item receives a score equal to the sum of its position_rewarded rewards
+#     across all lists in which it appears.
+
+#     Position_rewarded reward (default):
+#         position 1 -> 1
+#         position 2 -> 1/2
+#         position 3 -> 1/3
+#         ...
+
+#     Args:
+#         lists (list[list[str]]): A list of ranked item lists.
+
+#     Returns:
+#         list[str]: Final merged list of items sorted by descending score.
+#     """
+#     print("\n🔧 Invoking merger tool...")
+
+#     scores = defaultdict(float)
+
+#     for ranked_list in lists:
+#         for rank, item in enumerate(ranked_list, start=1):
+#             if merger_reward_type == MergerRewardType.POSITION_REWARDED:
+#                 reward = 1 / rank
+#             else:
+#                 raise ValueError(f"⚠️ Unsupported reward_type: {merger_reward_type}")
+            
+#             scores[item] += reward
+
+#     merged_ranking = sorted(scores.items(), key=lambda x: x[1], reverse=True)
+#     merged_items = [item for item, _ in merged_ranking]
+
+#     return merged_items[:n_output_items] if n_output_items is not None else merged_items
+
+
 @tool
-def merger(lists: list[list[str]]) -> list[str]:
+def merger(partial_lists: dict[str, list[str]]) -> list[str]:
     """
-    Merge multiple ranked lists into a single ranked list using position_rewarded rewards.
+    Merge multiple ranked lists from agents into a single ranked list.
 
-    Each item receives a score equal to the sum of its position_rewarded rewards
-    across all lists in which it appears.
-
-    Position_rewarded reward (default):
-        position 1 -> 1
-        position 2 -> 1/2
-        position 3 -> 1/3
-        ...
-
-    Args:
-        lists (list[list[str]]): A list of ranked item lists.
-
-    Returns:
-        list[str]: Final merged list of items sorted by descending score.
+    Supports two reward types: POSITION_REWARDED or AGENT_WEIGHTED.
+    Always returns items sorted in descending order (higher score = better rank).
+    Uses weight = 1.0 if missing.
     """
     print("\n🔧 Invoking merger tool...")
 
     scores = defaultdict(float)
 
-    for ranked_list in lists:
+    for agent, ranked_list in partial_lists.items():
+        # Determine agent weight
+        w = 1.0
+        if merger_reward_type == MergerRewardType.AGENT_WEIGHTED:
+            if agent_weights is not None:
+                w = agent_weights.get(agent, 1.0)  # default 1.0 if missing
+
+        # Compute score for each item
         for rank, item in enumerate(ranked_list, start=1):
             if merger_reward_type == MergerRewardType.POSITION_REWARDED:
-                reward = 1 / rank
+                scores[item] += 1 / rank
+            elif merger_reward_type == MergerRewardType.AGENT_WEIGHTED:
+                scores[item] += rank * w
             else:
                 raise ValueError(f"⚠️ Unsupported reward_type: {merger_reward_type}")
-            
-            scores[item] += reward
 
+    # Always descending order: higher score = better
     merged_ranking = sorted(scores.items(), key=lambda x: x[1], reverse=True)
     merged_items = [item for item, _ in merged_ranking]
 

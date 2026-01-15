@@ -54,11 +54,19 @@ experimental_setup:
 
   n_users: 1
   n_users_per_quartile: 25
-  n_input_items: 20
+  n_input_items: 5
   n_output_items: null # use null for no cut
 
   n_random_items: 1
   n_most_popular_items: 3
   n_least_popular_items: 3
 
-  merger_reward_type: "position_rewarded"  # position_rewarded | agent_weighted
+  merger_reward_type: "agent_weighted"  # position_rewarded | agent_weighted
+  agent_weights:
+    home_and_kitchen_agent_wrapper: 2
+    clothing_shoes_and_jewellery_agent_wrapper: 2
+    electronics_agent_wrapper: 2
+    health_and_household_agent_wrapper: 2
+    tools_and_home_improvement_agent_wrapper: 2
+    patio_lawn_and_garden_agent_wrapper: 2
+    fairness_agent_wrapper: 3
