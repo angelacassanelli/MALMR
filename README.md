@@ -53,6 +53,8 @@ SLM RERANKER expects the following data hierarchy:
     - `items_metadata.jsonl` & `users_profiles.jsonl`: detailed information about items and users.
 
   - `raw/`: contains raw input datasets. The folder should be created manually, and all raw files must be downloaded and placed inside this folder, preserving the subfolder structure.
+  <!-- TODO: explain how to build metadata_5core and reviews_5core. -->
+  <!-- TODO: run scripts/data_processing_filter_dataset/filter_dataset_5core -->
 
     - `metadata_5core/`: contains JSONL metadata files for the selected categories.
       - `Clothing_Shoes_and_Jewelry.jsonl`
