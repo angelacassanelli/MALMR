@@ -6,8 +6,4 @@ __pycache__/
 
 .DS_Store
 
-data/processed
-data/raw
-data/recommendations
-data/reranking_baselines
-data/test_baselines
+data/

@@ -155,7 +155,7 @@ def unique_users_in_reviews_dir(reviews_dir, key="reviewerID"):
 
 
 # MAIN
-if __name__ == "__main__":
+if __name__ == "__main__":    
     print("\n🔍 UNIQUE ITEMS CHECK")
     raw_ids_unique = unique_items_in_raw_csvs(RAW_IDS_DIR)
     raw_metadata_unique = unique_items_in_raw_metadata_dir(RAW_METADATA_DIR, key="parent_asin")
