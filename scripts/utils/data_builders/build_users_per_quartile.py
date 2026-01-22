@@ -3,10 +3,14 @@ import pandas as pd
 import numpy as np
 
 # ---------------- CONFIGURATION ----------------
+SAMPLE_PER_QUARTILE = 25
+SAMPLE_RANDOM_SEED = 42
+
 INPUT_DIR = Path("data/raw/pureIDS_5core")                      # folder containing CSV files
 RECOMMENDATIONS_FILE = Path("data/recommendations/ItemKNN.tsv") # file with 61k users
 OUTPUT_DIR = Path("data/processed")
 OUTPUT_FILE = OUTPUT_DIR / "users_per_quartile.tsv"
+SAMPLED_OUTPUT_FILE = OUTPUT_DIR / "users_per_quartile_sampled.tsv"
 # ------------------------------------------------
 
 def main():
@@ -60,6 +64,23 @@ def main():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     sampled_df.to_csv(OUTPUT_FILE, sep="\t", index=False)
     print(f"💾 Users with quartile info saved to {OUTPUT_FILE}")
+
+    # Sample N users per quartile (fixed seed for reproducibility)
+    sampled_rows = []
+    for quartile in range(1, 5):
+        q_df = sampled_df[sampled_df["quartile"] == quartile]
+        n = min(SAMPLE_PER_QUARTILE, len(q_df))
+        if n == 0:
+            print(f"⚠️ Quartile {quartile} is empty, skipping sample")
+            continue
+        q_sample = q_df.sample(n=n, random_state=SAMPLE_RANDOM_SEED + quartile)
+        sampled_rows.append(q_sample)
+        print(f"🎯 Sampled {n} users from quartile {quartile}")
+
+    if sampled_rows:
+        sampled_users_df = pd.concat(sampled_rows, ignore_index=True)
+        sampled_users_df.to_csv(SAMPLED_OUTPUT_FILE, sep="\t", index=False)
+        print(f"💾 Sampled users saved to {SAMPLED_OUTPUT_FILE}")
 
 if __name__ == "__main__":
     main()
