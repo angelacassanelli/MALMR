@@ -5,7 +5,7 @@ from agents import create_specialist_agents, create_orchestrator_agent
 from agent_wrappers import create_agent_wrappers
 from models import load_models
 from tools import dispatcher, merger, retrieve_items_metadata, retrieve_user_profile
-from utils import format_duration, extract_items_for_sampled_users, extract_items_for_sampled_users_by_quartile
+from utils import format_duration, extract_items_for_sampled_users, extract_items_for_sampled_users_from_quartiles
 
 
 WORKING_DIR = Path(__file__).resolve().parent  # slm_reranker
@@ -83,7 +83,7 @@ def main():
     random.seed(SEED) 
 
     sampled_data = extract_items_for_sampled_users(recommendations_path, n_users=n_users, n_input_items=n_input_items) # use for random users sampling
-    # sampled_data = extract_items_for_sampled_users_by_quartile(recommendations_path, sampled_users_path, n_users_per_quartile=n_users_per_quartile, n_input_items=n_input_items) # use for sampled users per percentiles
+    # sampled_data = extract_items_for_sampled_users_from_quartiles(recommendations_path, sampled_users_path, n_input_items=n_input_items) # use for sampled users per quartiles
     print(f"✅ Sampled recommendations from {recommendations_path} for users IDs: {list(sampled_data.keys())}")
 
 
