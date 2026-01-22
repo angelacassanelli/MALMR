@@ -13,6 +13,11 @@ from ollama import chat
 """
 User profile builder with LLM-based preference extraction (Ollama).
 
+Pipeline:
+1) External sort per category to group reviews by user_id.
+2) Build per-category user profiles + LLM preference traits.
+3) Merge per-category profiles into a global user profile file.
+
 Features:
 - One LLM call per user per category
 - Token-aware truncation
@@ -48,17 +53,22 @@ CATEGORY_FILES = [
 # =========================
 # PARAMETERS
 # =========================
-NUM_THREADS = 1  # Max concurrent user processing tasks per category.
-MAX_RECENT_INTERACTIONS = 5  # Cap for stored recent interactions per user.
-MAX_RECENT_REVIEWS = 10  # Only keep the N most recent reviews per user for LLM input.
+CATEGORY_WORKERS = 3  # Max concurrent categories processed in parallel (1-6).
+
+TEST_MODE = True  # When True, stop after MAX_TEST_REVIEWS per category.
+MAX_TEST_REVIEWS = 100  # Review limit per category in TEST_MODE.
+
+LOG_EVERY_N_USERS = 10  # Emit a progress log every N processed users.
+
+SORT_CHUNK_SIZE = 200000  # Reviews per chunk during external sort (RAM vs. speed).
+
+OLLAMA_MODEL = "qwen3:0.6b"  # Ollama model name for local LLM inference.
+MAX_ESTIMATED_TOKENS = 3000  # Target LLM input budget (approx tokens).
+MAX_RECENT_REVIEWS = 20  # Only keep the N most recent reviews per user for LLM input.
 MAX_TRAITS_PER_CATEGORY = 5  # Max traits persisted per category in the profile.
 MAX_LLM_ITEMS_SAVED = 5  # Max liked/disliked/traits items saved from LLM output.
-LOG_EVERY_N_USERS = 1000  # Emit a progress log every N processed users.
-SORT_CHUNK_SIZE = 500000  # Reviews per chunk during external sort (RAM vs. speed).
-TEST_MODE = True  # When True, stop after MAX_TEST_REVIEWS per category.
-MAX_TEST_REVIEWS = 1000  # Review limit per category in TEST_MODE.
-MAX_ESTIMATED_TOKENS = 2000  # Target LLM input budget (approx tokens).
-OLLAMA_MODEL = "qwen3:0.6b"  # Ollama model name for local LLM inference.
+
+MAX_RECENT_INTERACTIONS = 5  # Cap for stored recent interactions per user.
 
 # =========================
 # UTILITIES
@@ -109,10 +119,15 @@ def call_ollama(prompt):
     )
     return response.message.content.strip()
 
+_REVIEW_SEQ = 0
+
 def push_recent_review(heap, review, max_items):
     """Keep only the most recent reviews by timestamp in a fixed-size min-heap."""
+    global _REVIEW_SEQ
     ts = safe_get(review, "timestamp", 0)
-    item = (ts, review)
+    _REVIEW_SEQ += 1
+    # Tie-breaker avoids dict comparison when timestamps are equal.
+    item = (ts, _REVIEW_SEQ, review)
     if len(heap) < max_items:
         heapq.heappush(heap, item)
         return
@@ -130,9 +145,10 @@ def _read_next_sorted_line(fh):
         if uid:
             return uid, line
 
-def ensure_sorted_reviews(in_path, out_path, chunk_size):
+def ensure_sorted_reviews(in_path, out_path, chunk_size, position=0):
     """External sort reviews by user_id and cache the sorted file on disk."""
     if out_path.exists():
+        log(f"📌 Using cached sorted file: {out_path.name}")
         return out_path
 
     tmp_dir = out_path.parent / f".tmp_{out_path.stem}"
@@ -142,7 +158,7 @@ def ensure_sorted_reviews(in_path, out_path, chunk_size):
     with open(in_path, "rb") as f:
         chunk = []
         for line in tqdm(f, desc=f"Pre-sorting {in_path.name}", unit="reviews",
-                         mininterval=0.5, smoothing=0.3):
+                         mininterval=0.5, smoothing=0.3, position=position):
             review = orjson.loads(line)
             uid = safe_get(review, "user_id")
             if not uid:
@@ -177,7 +193,7 @@ def ensure_sorted_reviews(in_path, out_path, chunk_size):
                 heapq.heappush(heap, (uid, idx, line))
 
         with tqdm(desc=f"Merging sorted chunks for {in_path.name}", unit="reviews",
-                  mininterval=0.5, smoothing=0.3) as pbar:
+                  mininterval=0.5, smoothing=0.3, position=position) as pbar:
             while heap:
                 uid, idx, line = heapq.heappop(heap)
                 out_f.write(line)
@@ -207,6 +223,7 @@ def truncate_reviews_to_token_limit(reviews, max_tokens):
     1. Reviews are sorted by timestamp descending (most recent first) so older reviews
        are dropped first when exceeding the token limit.
     2. If adding a review would exceed the token limit, the review is skipped entirely.
+    3. Each review text is formed as "title + text" (if present).
 
     Returns:
         - full_text (str): concatenated reviews within the token limit
@@ -344,6 +361,8 @@ def process_user(user_id, reviews, category, rating_sum, rating_count):
     """Build a per-category user profile and LLM traits from recent reviews."""
     num_reviews = len(reviews)
     full_text, _ = truncate_reviews_to_token_limit(reviews, MAX_ESTIMATED_TOKENS)
+    if num_reviews == 0:
+        log(f"⚠️ User {user_id} has no usable reviews in {category}")
 
     liked, disliked, traits = extract_preference_traits(full_text)
 
@@ -389,35 +408,42 @@ def process_user(user_id, reviews, category, rating_sum, rating_count):
 # =========================
 # BUILD PROFILES PER CATEGORY
 # =========================
-def build_profiles_per_category():
-    log("🏗️ Building profiles per category...")
+def _process_single_category(category_file, position=0):
+    category = category_file.replace(".jsonl", "")
+    log(f"\n📂 Category: {category}")
+    if TEST_MODE:
+        log(f"⚠️ TEST_MODE active: limit {MAX_TEST_REVIEWS} reviews per category")
 
-    for category_file in CATEGORY_FILES:
-        category = category_file.replace(".jsonl", "")
-        log(f"\n📂 Category: {category}")
+    raw_path = REVIEWS_PATH / category_file
+    sorted_path = SORTED_REVIEWS_DIR / category_file
+    path = ensure_sorted_reviews(raw_path, sorted_path, SORT_CHUNK_SIZE, position=position)
 
-        raw_path = REVIEWS_PATH / category_file
-        sorted_path = SORTED_REVIEWS_DIR / category_file
-        path = ensure_sorted_reviews(raw_path, sorted_path, SORT_CHUNK_SIZE)
+    profiles_path = CATEGORY_PROFILES_DIR / f"user_profiles_{category}.jsonl"
+    llm_path = LLM_OUTPUTS_DIR / f"user_preference_traits_{category}.jsonl"
 
-        profiles_path = CATEGORY_PROFILES_DIR / f"user_profiles_{category}.jsonl"
-        llm_path = LLM_OUTPUTS_DIR / f"user_preference_traits_{category}.jsonl"
+    with open(profiles_path, "wb") as profiles_f, open(llm_path, "wb") as llm_f:
+        processed_users = 0
+        current_uid = None
+        current_heap = []
+        current_rating_sum = 0.0
+        current_rating_count = 0
 
-        with open(profiles_path, "wb") as profiles_f, open(llm_path, "wb") as llm_f:
-            with ThreadPoolExecutor(max_workers=NUM_THREADS) as executor:
-                futures = deque()
-                processed_users = 0
-
-                def submit_user(uid, reviews_heap, rating_sum, rating_count):
-                    reviews = [r for _, r in reviews_heap]
-                    futures.append(executor.submit(
-                        process_user, uid, reviews, category, rating_sum, rating_count
-                    ))
-
-                def drain_one():
-                    nonlocal processed_users
-                    future = futures.popleft()
-                    uid, user, llm_record = future.result()
+        with open(path, "rb") as f:
+            for i, line in enumerate(tqdm(f, desc=f"Reading reviews for {category}", unit="reviews",
+                                         mininterval=0.5, smoothing=0.3, position=position)):
+                if TEST_MODE and i >= MAX_TEST_REVIEWS:
+                    break
+                review = orjson.loads(line)
+                uid = safe_get(review, "user_id")
+                if not uid:
+                    continue
+                if current_uid is None:
+                    current_uid = uid
+                if uid != current_uid:
+                    reviews = [r for _, _, r in current_heap]
+                    uid_out, user, llm_record = process_user(
+                        current_uid, reviews, category, current_rating_sum, current_rating_count
+                    )
                     user["recent_interactions"] = sorted(
                         list(user["recent_interactions"]),
                         key=lambda x: x["timestamp"],
@@ -428,47 +454,47 @@ def build_profiles_per_category():
                     processed_users += 1
                     if processed_users % LOG_EVERY_N_USERS == 0:
                         log(f"✅ Processed {processed_users} users for {category}")
+                    current_uid = uid
+                    current_heap = []
+                    current_rating_sum = 0.0
+                    current_rating_count = 0
+                push_recent_review(current_heap, review, MAX_RECENT_REVIEWS)
+                rating = safe_get(review, "rating")
+                if isinstance(rating, (int, float)):
+                    current_rating_sum += rating
+                    current_rating_count += 1
 
-                def drain_all():
-                    while futures:
-                        drain_one()
+        if current_uid is not None:
+            reviews = [r for _, _, r in current_heap]
+            uid_out, user, llm_record = process_user(
+                current_uid, reviews, category, current_rating_sum, current_rating_count
+            )
+            user["recent_interactions"] = sorted(
+                list(user["recent_interactions"]),
+                key=lambda x: x["timestamp"],
+                reverse=True
+            )
+            profiles_f.write(orjson.dumps(stringify_keys(user)) + b"\n")
+            llm_f.write(orjson.dumps(llm_record) + b"\n")
 
-                current_uid = None
-                current_heap = []
-                current_rating_sum = 0.0
-                current_rating_count = 0
+    log(f"✅ Saved category profiles → {profiles_path}")
+    log(f"🧠 Saved LLM outputs → {llm_path}")
+    log(f"📊 Category stats: {category} users={processed_users}")
 
-                with open(path, "rb") as f:
-                    for i, line in enumerate(tqdm(f, desc=f"Reading reviews for {category}", unit="reviews",
-                                                 mininterval=0.5, smoothing=0.3)):
-                        if TEST_MODE and i >= MAX_TEST_REVIEWS:
-                            break
-                        review = orjson.loads(line)
-                        uid = safe_get(review, "user_id")
-                        if not uid:
-                            continue
-                        if current_uid is None:
-                            current_uid = uid
-                        if uid != current_uid:
-                            submit_user(current_uid, current_heap, current_rating_sum, current_rating_count)
-                            if len(futures) >= max(NUM_THREADS * 2, 1):
-                                drain_one()
-                            current_uid = uid
-                            current_heap = []
-                            current_rating_sum = 0.0
-                            current_rating_count = 0
-                        push_recent_review(current_heap, review, MAX_RECENT_REVIEWS)
-                        rating = safe_get(review, "rating")
-                        if isinstance(rating, (int, float)):
-                            current_rating_sum += rating
-                            current_rating_count += 1
 
-                if current_uid is not None:
-                    submit_user(current_uid, current_heap, current_rating_sum, current_rating_count)
-                drain_all()
+def build_profiles_per_category():
+    log("🏗️ Building profiles per category...")
+    log(f"📚 Categories: {len(CATEGORY_FILES)}")
+    workers = max(1, min(6, int(CATEGORY_WORKERS)))
+    log(f"🧵 Category workers: {workers}")
+    if workers == 1:
+        for idx, category_file in enumerate(CATEGORY_FILES):
+            _process_single_category(category_file, position=idx)
+        return None
 
-        log(f"✅ Saved category profiles → {profiles_path}")
-        log(f"🧠 Saved LLM outputs → {llm_path}")
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        tasks = [(idx, category_file) for idx, category_file in enumerate(CATEGORY_FILES)]
+        list(executor.map(lambda x: _process_single_category(x[1], position=x[0]), tasks))
 
     return None
 
@@ -528,9 +554,13 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="LLM-based User Profile Builder with Global Merge")
     parser.add_argument("--mode", choices=["users", "merge", "all"], default="all")
+    parser.add_argument("--category-workers", type=int, default=CATEGORY_WORKERS,
+                        help="Number of parallel category workers (1-6).")
     args = parser.parse_args()
 
     log("🤖 LLM backend: ollama")
+    CATEGORY_WORKERS = max(1, min(6, int(args.category_workers)))
+    log(f"🧵 Category workers: {CATEGORY_WORKERS}")
 
     category_profiles = None
     if args.mode in ["users", "all"]:

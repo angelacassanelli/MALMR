@@ -41,8 +41,8 @@ CATEGORY_FILES = [
 # PARAMETERS
 # =========================
 MAX_RECENT_INTERACTIONS = 10  # Max recent interactions stored per user.
-SORT_CHUNK_SIZE = 500000  # Reviews per chunk during external sort.
-TEST_MODE = True  # When True, stop after MAX_TEST_REVIEWS per category.
+SORT_CHUNK_SIZE = 200000  # Reviews per chunk during external sort.
+TEST_MODE = False  # When True, stop after MAX_TEST_REVIEWS per category.
 MAX_TEST_REVIEWS = 1000  # Review limit per category in TEST_MODE.
 
 # =========================
@@ -67,8 +67,11 @@ def log(msg):
     tqdm.write(msg)
 
 
+_INTERACTION_SEQ = 0
+
 def push_recent_interaction(heap, review, max_items):
     """Keep only the most recent interactions by timestamp in a fixed-size min-heap."""
+    global _INTERACTION_SEQ
     rating = safe_get(review, "rating")
     if not isinstance(rating, (int, float)):
         return
@@ -78,7 +81,9 @@ def push_recent_interaction(heap, review, max_items):
     ts = safe_get(review, "timestamp")
     if ts is None:
         return
-    item = (ts, {"item_id": parent_asin, "rating": rating, "timestamp": ts})
+    _INTERACTION_SEQ += 1
+    # Tie-breaker avoids dict comparison when timestamps are equal.
+    item = (ts, _INTERACTION_SEQ, {"item_id": parent_asin, "rating": rating, "timestamp": ts})
     if len(heap) < max_items:
         heapq.heappush(heap, item)
         return
@@ -182,7 +187,7 @@ def build_user_profile(user_id, category, rating_sum, rating_count, interactions
     profile["long_term_preferences"]["categories"][category] = stats
 
     profile["recent_interactions"] = sorted(
-        [item for _, item in interactions_heap],
+        [item for _, _, item in interactions_heap],
         key=lambda x: x["timestamp"],
         reverse=True
     )

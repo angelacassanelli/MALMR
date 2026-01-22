@@ -43,8 +43,8 @@ Usage:
 # PATH CONFIGURATION
 
 RAW_IDS_DIR = Path("data/raw/pureIDS_5core")
-USERS_PROFILES_FILE = Path("data/processed/users_profiles.jsonl")
-USERS_PROFILES_PER_CATEGORY_DIR = Path("data/processed/users_profiles_per_category")
+USERS_PROFILES_FILE = Path("data/processed/user_profiles.jsonl")
+USERS_PROFILES_PER_CATEGORY_DIR = Path("data/processed/user_profiles_per_category")
 
 
 # UTILITY FUNCTIONS
