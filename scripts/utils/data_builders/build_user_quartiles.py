@@ -6,11 +6,11 @@ import numpy as np
 SAMPLE_PER_QUARTILE = 25
 SAMPLE_RANDOM_SEED = 42
 
-INPUT_DIR = Path("data/raw/pureIDS_5core")                      # folder containing CSV files
+INPUT_DIR = Path("data/raw/pureIDS_5core") # folder containing CSV files
 RECOMMENDATIONS_FILE = Path("data/recommendations/ItemKNN.tsv") # file with 61k users
 OUTPUT_DIR = Path("data/processed")
-OUTPUT_FILE = OUTPUT_DIR / "users_per_quartile.tsv"
-SAMPLED_OUTPUT_FILE = OUTPUT_DIR / "users_per_quartile_sampled.tsv"
+OUTPUT_FILE = OUTPUT_DIR / "user_quartiles.tsv"
+SAMPLED_OUTPUT_FILE = OUTPUT_DIR / "user_quartiles_sampled.tsv"
 # ------------------------------------------------
 
 def main():

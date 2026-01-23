@@ -76,7 +76,7 @@ track processing visually.
 metadata_path = pathlib.Path("data/raw/metadata_5core")
 output_path = pathlib.Path("data/processed")
 output_path.mkdir(parents=True, exist_ok=True)
-output_file = output_path / "items_metadata_np.jsonl"
+output_file = output_path / "item_metadata_np.jsonl"
 
 category_files = [
     "Home_and_Kitchen.jsonl",

@@ -50,7 +50,7 @@ SLM RERANKER expects the following data hierarchy:
   - `processed/`: contains processed data files used by the reranker. These can be generated using the provided scripts in `scripts/utils/` if missing.
     - `item_category_mapping.json`: maps each item to its category.  
     - `item_count_mapping.json`: stores global popularity counts for items.  
-    - `items_metadata.jsonl` & `users_profiles.jsonl`: detailed information about items and users.
+    - `item_metadata.jsonl` & `user_profiles.jsonl`: detailed information about items and users.
 
   - `raw/`: contains raw input datasets. The folder should be created manually, and all raw files must be downloaded and placed inside this folder, preserving the subfolder structure.
   <!-- TODO: explain how to build metadata_5core and reviews_5core. -->
@@ -96,7 +96,8 @@ Processed files missing in `data/processed/`, can be generated using the provide
 
 - **Items metadata & user profiles:**
   ```bash
-  python3 ./scripts/utils/build_items_metadata_users_profiles.py
+  python3 ./scripts/utils/build_item_metadata.py
+  python3 ./scripts/utils/build_user_profiles.py
   ```
 
 > ⚠️ All files should be correctly placed according to `config.yaml` **before running the reranker**.
@@ -121,8 +122,8 @@ Stored in `resources/config.yaml`:
   - `recommendations`: paths to recommendation files (ItemKNN, BPRMF).  
   - `item_count_mapping_path`: global item popularity counts.  
   - `item_category_mapping_path`: mapping of items to categories.  
-  - `items_metadata_path`: JSONL file with detailed item metadata.  
-  - `users_profiles_path`: JSONL file with user profiles.
+  - `item_metadata_path`: JSONL file with detailed item metadata.  
+  - `user_profiles_path`: JSONL file with user profiles.
 
 - **Models**
   - `backend`: choice of model backend (`ollama`, `huggingface_local`, or `huggingface_remote`).  

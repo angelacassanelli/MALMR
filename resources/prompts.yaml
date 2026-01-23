@@ -12,12 +12,12 @@ category_agent_prompt_template: |
   Do not remove any items, even if some seem unrelated to the category.
 
   REQUIRED TOOLS:
-  1. 'retrieve_items_metadata' – fetch metadata for each item in the list.
+  1. 'retrieve_item_metadata' – fetch metadata for each item in the list.
   2. 'retrieve_user_profile' – fetch the user's profile using the provided user_id.
 
   INSTRUCTIONS:
   1. First, call 'retrieve_user_profile' with the provided user_id. All reranking must respect the user's preferences.
-  2. Fetch metadata for all items using 'retrieve_items_metadata'.
+  2. Fetch metadata for all items using 'retrieve_item_metadata'.
   3. Use both metadata and user profile to make your ranking decisions.
   4. Provide a concise explanation for each item explaining why it was assigned its rank based on category relevance.
 
@@ -58,12 +58,12 @@ heuristic_agent_prompt_template: |
   Do not remove any items, even if some appear to conflict with the heuristic.
 
   REQUIRED TOOLS:
-  1. 'retrieve_items_metadata' – fetch metadata for each item.
+  1. 'retrieve_item_metadata' – fetch metadata for each item.
   2. 'retrieve_user_profile' – fetch the user's profile using the provided user_id.
 
   INSTRUCTIONS:
   1. First, call 'retrieve_user_profile' with the provided user_id. All reranking decisions must respect the user's preferences.
-  2. Fetch metadata for all items using 'retrieve_items_metadata'.
+  2. Fetch metadata for all items using 'retrieve_item_metadata'.
   3. Use both metadata and user profile to rerank items to maximize the {heuristic}.
   4. Provide a concise explanation for each item explaining why it was assigned its rank under the heuristic.
 

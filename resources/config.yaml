@@ -6,11 +6,11 @@ data:
     itemknn_path: data/recommendations/ItemKNN.tsv
     bprmf_path: "data/recommendations/BPRMFBatch.tsv" # currently not used
 
-  sampled_users_path: "data/processed/users_per_quartile.tsv"
+  sampled_users_path: "data/processed/user_quartiles_sampled.tsv"
   item_count_mapping_path: "data/processed/item_count_mapping.json"
   item_category_mapping_path: "data/processed/item_category_mapping.json"
-  items_metadata_path: "data/processed/items_metadata.jsonl"
-  users_profiles_path: "data/processed/users_profiles.jsonl"
+  item_metadata_path: "data/processed/item_metadata.jsonl"
+  user_profiles_path: "data/processed/user_profiles.jsonl"
 
 models:
   backend: "huggingface_remote"  # ollama | huggingface_remote | huggingface_local

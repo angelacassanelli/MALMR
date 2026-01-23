@@ -27,8 +27,8 @@ if not DATA_CONFIG:
 
 ITEM_COUNT_MAPPING_PATH = ROOT_DIR / DATA_CONFIG.get("item_count_mapping_path")
 ITEM_CATEGORY_MAPPING_PATH = ROOT_DIR / DATA_CONFIG.get("item_category_mapping_path")
-METADATA_PATH = ROOT_DIR / DATA_CONFIG.get("items_metadata_path")
-PROFILES_PATH = ROOT_DIR / DATA_CONFIG.get("users_profiles_path")
+METADATA_PATH = ROOT_DIR / DATA_CONFIG.get("item_metadata_path")
+PROFILES_PATH = ROOT_DIR / DATA_CONFIG.get("user_profiles_path")
 
 EXPERIMENTAL_SETUP = CONFIG.get("experimental_setup")
 SEED = EXPERIMENTAL_SETUP.get("seed", 42) 
@@ -167,7 +167,7 @@ def merger(partial_lists: dict[str, list[str]]) -> list[str]:
 ## Specialist agents' tools 
 
 @tool
-def retrieve_items_metadata(item_ids: list[str]):
+def retrieve_item_metadata(item_ids: list[str]):
     """
     Retrieve structured metadata for multiple items from a JSONL item store.
 
@@ -189,7 +189,7 @@ def retrieve_items_metadata(item_ids: list[str]):
                   - "metadata" (dict or None): The item's metadata if found, None if not.
 
     Example:
-        >>> retrieve_items_metadata(["B0BQ7PNXSM", "B0ABC12345"])
+        >>> retrieve_item_metadata(["B0BQ7PNXSM", "B0ABC12345"])
         {
             "items": [
                 {
@@ -205,7 +205,7 @@ def retrieve_items_metadata(item_ids: list[str]):
             ]
         }
     """
-    print("\n🔧 Invoking retrieve_items_metadata tool...")
+    print("\n🔧 Invoking retrieve_item_metadata tool...")
 
     results = {item_id: {"item_id": item_id, "found": False, "metadata": None} for item_id in item_ids}
     needed_ids = set(item_ids) 
@@ -232,7 +232,7 @@ def retrieve_items_metadata(item_ids: list[str]):
 @tool
 def retrieve_user_profile(user_id: str):
     """
-    Retrieve a user profile from the JSONL users_profiles file.
+    Retrieve a user profile from the JSONL user_profiles file.
 
     This tool reads the file line by line and returns the profile for the given user_id.
     If the user_id is not found, returns found=False and metadata=None.

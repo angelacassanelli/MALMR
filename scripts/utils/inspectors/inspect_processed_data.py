@@ -34,10 +34,10 @@ RAW_REVIEWS_DIR = Path("data/raw/reviews_5core")
 
 ITEM_CATEGORY_MAPPING_FILE = Path("data/processed/item_category_mapping.json")
 ITEM_COUNT_MAPPING_FILE = Path("data/processed/item_count_mapping.json")
-ITEMS_METADATA_FILE = Path("data/processed/items_metadata.jsonl")
-USERS_PROFILES_FILE = Path("data/processed/users_profiles.jsonl")
+ITEM_METADATA_FILE = Path("data/processed/item_metadata.jsonl")
+USER_PROFILES_FILE = Path("data/processed/user_profiles.jsonl")
 
-USERS_PROFILES_PER_CATEGORY_DIR = Path("data/processed/users_profiles_per_category")
+USER_PROFILES_PER_CATEGORY_DIR = Path("data/processed/user_profiles_per_category")
 
 
 # UNIQUE ITEMS FUNCTIONS
@@ -161,9 +161,9 @@ if __name__ == "__main__":
     raw_metadata_unique = unique_items_in_raw_metadata_dir(RAW_METADATA_DIR, key="parent_asin")
     item_category_unique = unique_items_in_json(ITEM_CATEGORY_MAPPING_FILE)
     item_count_unique = unique_items_in_json(ITEM_COUNT_MAPPING_FILE)
-    items_metadata_unique = unique_items_in_jsonl(ITEMS_METADATA_FILE, key="item_id")
+    item_metadata_unique = unique_items_in_jsonl(ITEM_METADATA_FILE, key="item_id")
 
     print("\n🔍 UNIQUE USERS CHECK")
     raw_reviews_users = unique_users_in_reviews_dir(RAW_REVIEWS_DIR, key="user_id")
-    global_users_profiles = unique_users_in_jsonl(USERS_PROFILES_FILE, key="user_id", check_order=True)
-    category_users_global = unique_users_in_directory(USERS_PROFILES_PER_CATEGORY_DIR, key="user_id")
+    global_user_profiles = unique_users_in_jsonl(USER_PROFILES_FILE, key="user_id", check_order=True)
+    category_users_global = unique_users_in_directory(USER_PROFILES_PER_CATEGORY_DIR, key="user_id")

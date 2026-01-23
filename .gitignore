@@ -6,4 +6,9 @@ __pycache__/
 
 .DS_Store
 
-data/
+data/processed/sorted_reviews/
+data/processed/user_preference_traits/
+data/processed/user_profiles_per_category/
+data/raw/
+data/reranking_baselines/
+data/test_baselines/

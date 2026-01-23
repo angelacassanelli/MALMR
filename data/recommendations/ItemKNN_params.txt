@@ -1,0 +1,11 @@
+ItemKNN
+similarity: dot
+neighborhood: 1000
+implicit: False
+batch_size: 512
+eval_batch_size: 512
+epochs: 1
+seed: 42
+
+nDCG@20: 0.01653958369332513
+HR@20: 0.24414536974054998

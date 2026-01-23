@@ -18,10 +18,10 @@ Functionality:
      in 'data/raw/pureIDS_5core'.
 
 2. Retrieves the global user profile for the selected user from 
-   'data/processed/users_profiles.jsonl'.
+   'data/processed/user_profiles.jsonl'.
 
 3. Retrieves per-category user profiles for the selected user from all JSONL 
-   files in 'data/processed/users_profiles_per_category'.
+   files in 'data/processed/user_profiles_per_category'.
 
 4. Displays the retrieved profiles in a readable JSON format.
 
@@ -43,8 +43,8 @@ Usage:
 # PATH CONFIGURATION
 
 RAW_IDS_DIR = Path("data/raw/pureIDS_5core")
-USERS_PROFILES_FILE = Path("data/processed/user_profiles.jsonl")
-USERS_PROFILES_PER_CATEGORY_DIR = Path("data/processed/user_profiles_per_category")
+USER_PROFILES_FILE = Path("data/processed/user_profiles.jsonl")
+USER_PROFILES_PER_CATEGORY_DIR = Path("data/processed/user_profiles_per_category")
 
 
 # UTILITY FUNCTIONS
@@ -102,7 +102,7 @@ if __name__ == "__main__":
     print(f"\n🔹 Using user_id: {sample_user}")
 
     # 2️⃣ Extract global user profile
-    global_profile = extract_user_profiles_from_jsonl(USERS_PROFILES_FILE, sample_user)
+    global_profile = extract_user_profiles_from_jsonl(USER_PROFILES_FILE, sample_user)
     if global_profile:
         print(f"\n🌍 Global profile for user {sample_user}:")
         print(json.dumps(global_profile, indent=2))
@@ -110,7 +110,7 @@ if __name__ == "__main__":
         print(f"⚠️ No global profile found for user {sample_user}")
 
     # 3️⃣ Extract per-category user profiles
-    category_profiles = extract_user_profiles_per_category(sample_user, USERS_PROFILES_PER_CATEGORY_DIR)
+    category_profiles = extract_user_profiles_per_category(sample_user, USER_PROFILES_PER_CATEGORY_DIR)
     if category_profiles:
         print(f"\n📂 Per-category profiles for user {sample_user}:")
         for cat, profile in category_profiles.items():

@@ -4,7 +4,7 @@ from pathlib import Path
 from agents import create_specialist_agents, create_orchestrator_agent
 from agent_wrappers import create_agent_wrappers
 from models import load_models
-from tools import dispatcher, merger, retrieve_items_metadata, retrieve_user_profile
+from tools import dispatcher, merger, retrieve_item_metadata, retrieve_user_profile
 from utils import format_duration, extract_items_for_sampled_users, extract_items_for_sampled_users_from_quartiles
 
 
@@ -126,8 +126,8 @@ def main():
     }
 
     tool_map = {
-        "category": [retrieve_items_metadata, retrieve_user_profile],
-        "heuristic": [retrieve_items_metadata, retrieve_user_profile]
+        "category": [retrieve_item_metadata, retrieve_user_profile],
+        "heuristic": [retrieve_item_metadata, retrieve_user_profile]
     }
 
     orchestrator_tools = [dispatcher, merger]

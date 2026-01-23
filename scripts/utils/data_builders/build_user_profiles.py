@@ -4,11 +4,16 @@ import json
 import time
 import argparse
 import heapq
+import random
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from sortedcontainers import SortedDict
 from tqdm import tqdm
 from ollama import chat
+import pandas as pd
+import os
+from huggingface_hub import InferenceClient
+import re
 
 """
 User profile builder with LLM-based preference extraction (Ollama).
@@ -28,6 +33,7 @@ Features:
 # =========================
 # PATHS
 # =========================
+SAMPLED_USERS_FILE = pathlib.Path("data/processed/user_quartiles_sampled.tsv")
 REVIEWS_PATH = pathlib.Path("data/raw/reviews_5core")
 CATEGORY_PROFILES_DIR = pathlib.Path("data/processed/user_profiles_per_category")
 LLM_OUTPUTS_DIR = pathlib.Path("data/processed/user_preference_traits")
@@ -53,22 +59,35 @@ CATEGORY_FILES = [
 # =========================
 # PARAMETERS
 # =========================
-CATEGORY_WORKERS = 3  # Max concurrent categories processed in parallel (1-6).
+RANDOM_SEED = 42
+CATEGORY_WORKERS = 6  # Max concurrent categories processed in parallel (1-6).
 
-TEST_MODE = True  # When True, stop after MAX_TEST_REVIEWS per category.
-MAX_TEST_REVIEWS = 100  # Review limit per category in TEST_MODE.
+TEST_MODE = False  # When True, stop after MAX_TEST_REVIEWS per category.
+# When True (and not TEST_MODE), process only:
+# - all users listed in SAMPLED_USERS_FILE (e.g., 100 users), plus
+# - EXTRA_USERS_PER_CATEGORY random users per category (excluded from sampled set).
+# The final processed count per category can be < (100 + EXTRA_USERS_PER_CATEGORY)
+# because some users may have no reviews in that category.
+USE_SAMPLED_USERS = True
 
-LOG_EVERY_N_USERS = 10  # Emit a progress log every N processed users.
-
-SORT_CHUNK_SIZE = 200000  # Reviews per chunk during external sort (RAM vs. speed).
+LLM_BACKEND = "ollama"  # "ollama" or "huggingface".
 
 OLLAMA_MODEL = "qwen3:0.6b"  # Ollama model name for local LLM inference.
-MAX_ESTIMATED_TOKENS = 3000  # Target LLM input budget (approx tokens).
-MAX_RECENT_REVIEWS = 20  # Only keep the N most recent reviews per user for LLM input.
-MAX_TRAITS_PER_CATEGORY = 5  # Max traits persisted per category in the profile.
-MAX_LLM_ITEMS_SAVED = 5  # Max liked/disliked/traits items saved from LLM output.
+OLLAMA_NUM_CTX = 40960  # Ollama context size.
 
-MAX_RECENT_INTERACTIONS = 5  # Cap for stored recent interactions per user.
+HF_MODEL_ID = "Qwen/Qwen3-1.7B"  # Hugging Face model id.
+HF_TOKEN = "HUGGINGFACEHUB_API_TOKEN"  # Env var name for HF API token.
+HF_MAX_TOKENS = 4096 # Max tokens for Hugging Face generation.
+
+MAX_ESTIMATED_TOKENS = 3000  # Target LLM input budget (approx tokens).
+MAX_RECENT_REVIEWS = 25  # Only keep the N most recent reviews per user for LLM input.
+MAX_TRAITS_PER_CATEGORY = 10  # Max traits persisted per category in the profile.
+MAX_LLM_ITEMS = 10  # Max liked/disliked/traits items saved from LLM output.
+MAX_RECENT_INTERACTIONS = 10  # Cap for stored recent interactions per user.
+MAX_TEST_REVIEWS = 100  # Review limit per category in TEST_MODE.
+LOG_EVERY_N_USERS = 10  # Emit a progress log every N processed users.
+EXTRA_USERS_PER_CATEGORY = 0  # Extra random users per category (excluded from sampled set).
+SORT_CHUNK_SIZE = 200000  # Reviews per chunk during external sort (RAM vs. speed).
 
 # =========================
 # UTILITIES
@@ -114,10 +133,75 @@ def call_ollama(prompt):
         model=OLLAMA_MODEL,
         messages=[{"role": "user", "content": prompt}],
         options={
-            "num_ctx": 40960
+            "num_ctx": OLLAMA_NUM_CTX
         }
     )
     return response.message.content.strip()
+
+
+_HF_CLIENT = None
+
+
+def call_huggingface(prompt):
+    """Call Hugging Face via InferenceClient and return the generated text."""
+    global _HF_CLIENT
+    token = os.environ.get(HF_TOKEN)
+    if not token:
+        raise RuntimeError(f"Missing env var {HF_TOKEN} for Hugging Face API token")
+    if _HF_CLIENT is None:
+        _HF_CLIENT = InferenceClient(api_key=token)
+
+    completion = _HF_CLIENT.chat.completions.create(
+        model=HF_MODEL_ID,
+        messages=[
+            {
+                "role": "system",
+                "content": "Return JSON only. Do not include analysis, reasoning, or <think>. /no_think"
+            },
+            {"role": "user", "content": prompt},
+        ],
+        max_tokens=HF_MAX_TOKENS,
+        temperature=0.0,
+    )
+    if completion and completion.choices:
+        message = completion.choices[0].message
+        content = getattr(message, "content", None)
+        if content:
+            return str(content).strip()
+        reasoning = getattr(message, "reasoning_content", None)
+        if reasoning:
+            log("⚠️ Hugging Face returned reasoning_content instead of content")
+            return str(reasoning).strip()
+        log("❌ Hugging Face returned empty content")
+    return ""
+
+
+def _extract_json_block(text):
+    """Best-effort extraction of a JSON object from a text blob."""
+    start = text.find("{")
+    end = text.rfind("}")
+    if start == -1 or end == -1 or end <= start:
+        return None
+    return text[start:end + 1]
+
+
+def _strip_think_blocks(text):
+    """Remove <think>...</think> blocks from model output."""
+    return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
+
+
+def _sanitize_json_text(text):
+    """Try to repair common JSON issues (e.g., trailing commas)."""
+    return re.sub(r",\s*([}\]])", r"\1", text)
+
+
+def call_llm(prompt):
+    """Dispatch LLM calls to the configured backend."""
+    if LLM_BACKEND == "ollama":
+        return call_ollama(prompt)
+    if LLM_BACKEND == "huggingface":
+        return call_huggingface(prompt)
+    raise ValueError(f"Unsupported LLM_BACKEND: {LLM_BACKEND}")
 
 _REVIEW_SEQ = 0
 
@@ -212,10 +296,46 @@ def ensure_sorted_reviews(in_path, out_path, chunk_size, position=0):
 
     return out_path
 
+
+def load_sampled_users(sampled_users_file):
+    """Load sampled user_ids from a TSV with header (must include user_id)."""
+    df = pd.read_csv(sampled_users_file, sep="\t")
+    if "user_id" not in df.columns:
+        raise ValueError("sampled_users_file must include a 'user_id' column")
+    return set(df["user_id"].astype(str).tolist())
+
+
+def sample_extra_users(sorted_reviews_path, sampled_users_set, n_extra, seed):
+    """Reservoir sample extra users from a category, excluding sampled_users_set."""
+    if n_extra <= 0:
+        return set()
+    rng = random.Random(seed)
+    reservoir = []
+    seen = 0
+    last_uid = None
+
+    with open(sorted_reviews_path, "rb") as f:
+        for line in f:
+            review = orjson.loads(line)
+            uid = safe_get(review, "user_id")
+            if not uid or uid == last_uid:
+                continue
+            last_uid = uid
+            if uid in sampled_users_set:
+                continue
+            seen += 1
+            if len(reservoir) < n_extra:
+                reservoir.append(uid)
+            else:
+                j = rng.randint(1, seen)
+                if j <= n_extra:
+                    reservoir[j - 1] = uid
+
+    return set(reservoir)
 # =========================
 # TRUNCATION
 # =========================
-def truncate_reviews_to_token_limit(reviews, max_tokens):
+def truncate_reviews_to_token_limit(reviews, max_tokens, user_id=None):
     """
     Truncate aggregated reviews to fit within the token limit.
 
@@ -256,7 +376,12 @@ def truncate_reviews_to_token_limit(reviews, max_tokens):
     selected_texts.reverse()
 
     if skipped_reviews > 0:
-        log(f"⚠️ {skipped_reviews} reviews skipped due to token limit (~{skipped_tokens} tokens lost)")
+        user_label = f"user {user_id}" if user_id is not None else "unknown user"
+        log(
+            f"⚠️ Token limit hit for {user_label}: "
+            f"kept {len(selected_texts)}/{len(reviews)} reviews "
+            f"(~{skipped_tokens} tokens skipped)"
+        )
 
     return "\n".join(selected_texts), len(selected_texts)
 
@@ -266,7 +391,9 @@ def truncate_reviews_to_token_limit(reviews, max_tokens):
 def extract_preference_traits(full_text, retries=2, wait=5):
     """Call the LLM and parse liked/disliked/traits, with retries on invalid JSON."""
     
-    prompt = f"""You are an AI assistant. You will receive **the most recent reviews written by a single user**, across a specific category. Your task is to analyze the reviews and extract three types of information:
+    prompt = f"""You are an AI assistant. Return ONLY valid JSON and nothing else. Do NOT include analysis, reasoning, or <think>.
+
+    You will receive **the most recent reviews written by a single user**, across a specific category. Your task is to analyze the reviews and extract three types of information:
 
     1. **Liked characteristics**: abstract traits or qualities of items the user appreciated. Ignore brand and specific product names. Focus on what made the user like the items (e.g., design, durability, ease of use).
 
@@ -289,9 +416,11 @@ def extract_preference_traits(full_text, retries=2, wait=5):
     - Ignore product names, brands, or other identifying details.
 
     **Behavioral and preference traits constraints**:
+    - Generate **AT MOST 10** liked characteristics.
+    - Generate **AT MOST 10** disliked characteristics.
     - Generate **AT MOST 10** behavioral and preference traits.
-    - If fewer traits are strongly supported by the reviews, generate fewer.
-    - **Do NOT invent traits** to reach the maximum number.
+    - If fewer characteristics or traits are strongly supported by the reviews, generate fewer.
+    - **Do NOT invent characteristics or traits** to reach the maximum number.
 
     **Examples:**
 
@@ -329,26 +458,40 @@ def extract_preference_traits(full_text, retries=2, wait=5):
 
     for attempt in range(1, retries + 1):
         try:
-            content = call_ollama(prompt)
+            content = call_llm(prompt)
             if not content:
-                log(f"⚠️ LLM empty response (attempt {attempt}/{retries})")
+                log(f"❌ LLM empty response (attempt {attempt}/{retries})")
                 time.sleep(wait)
                 continue
 
             try:
-                data = json.loads(content)
+                cleaned = _strip_think_blocks(content)
+                data = json.loads(_sanitize_json_text(cleaned))
             except Exception as e_json:
-                log(f"⚠️ JSON parse error (attempt {attempt}/{retries}): {e_json}")
+                extracted = _extract_json_block(_strip_think_blocks(content))
+                if extracted:
+                    try:
+                        data = json.loads(_sanitize_json_text(extracted))
+                        liked = deduplicate_and_limit(data.get("liked", []), MAX_LLM_ITEMS)
+                        disliked = deduplicate_and_limit(data.get("disliked", []), MAX_LLM_ITEMS)
+                        traits = deduplicate_and_limit(data.get("traits", []), MAX_LLM_ITEMS)
+                        return liked, disliked, traits
+                    except Exception:
+                        pass
+                if "{" in content and "}" not in content:
+                    log("⚠️ LLM output looks truncated (no closing JSON brace); consider increasing HF_MAX_TOKENS")
+                snippet = content[:200].replace("\n", " ")
+                log(f"⚠️ JSON parse error (attempt {attempt}/{retries}): {e_json} | snippet: {snippet}")
                 time.sleep(wait)
                 continue
 
-            liked = deduplicate_and_limit(data.get("liked", []), MAX_LLM_ITEMS_SAVED)
-            disliked = deduplicate_and_limit(data.get("disliked", []), MAX_LLM_ITEMS_SAVED)
-            traits = deduplicate_and_limit(data.get("traits", []), MAX_LLM_ITEMS_SAVED)
+            liked = deduplicate_and_limit(data.get("liked", []), MAX_LLM_ITEMS)
+            disliked = deduplicate_and_limit(data.get("disliked", []), MAX_LLM_ITEMS)
+            traits = deduplicate_and_limit(data.get("traits", []), MAX_LLM_ITEMS)
             return liked, disliked, traits
 
         except Exception as e_llm:
-            log(f"⚠️ LLM call error (attempt {attempt}/{retries}): {e_llm}")
+            log(f"❌ LLM call error (attempt {attempt}/{retries}): {e_llm}")
             time.sleep(wait)
 
     log("❌ LLM failed after retries")
@@ -360,7 +503,7 @@ def extract_preference_traits(full_text, retries=2, wait=5):
 def process_user(user_id, reviews, category, rating_sum, rating_count):
     """Build a per-category user profile and LLM traits from recent reviews."""
     num_reviews = len(reviews)
-    full_text, _ = truncate_reviews_to_token_limit(reviews, MAX_ESTIMATED_TOKENS)
+    full_text, _ = truncate_reviews_to_token_limit(reviews, MAX_ESTIMATED_TOKENS, user_id=user_id)
     if num_reviews == 0:
         log(f"⚠️ User {user_id} has no usable reviews in {category}")
 
@@ -408,7 +551,16 @@ def process_user(user_id, reviews, category, rating_sum, rating_count):
 # =========================
 # BUILD PROFILES PER CATEGORY
 # =========================
-def _process_single_category(category_file, position=0):
+def _process_single_category(category_file, sampled_users=None, extra_users_per_category=0,
+                             extra_seed=0, position=0):
+    """
+    Process one category and optionally filter to a target user set.
+
+    If sampled_users is provided (non-test mode only), we process:
+    - all sampled users in this category, plus
+    - extra_users_per_category random users from this category
+      (excluding sampled users).
+    """
     category = category_file.replace(".jsonl", "")
     log(f"\n📂 Category: {category}")
     if TEST_MODE:
@@ -417,6 +569,18 @@ def _process_single_category(category_file, position=0):
     raw_path = REVIEWS_PATH / category_file
     sorted_path = SORTED_REVIEWS_DIR / category_file
     path = ensure_sorted_reviews(raw_path, sorted_path, SORT_CHUNK_SIZE, position=position)
+    extra_users = set()
+    if sampled_users is not None and extra_users_per_category > 0 and not TEST_MODE:
+        extra_users = sample_extra_users(
+            path,
+            sampled_users,
+            extra_users_per_category,
+            seed=extra_seed,
+        )
+        log(f"🎲 Extra users sampled for {category}: {len(extra_users)}")
+    allowed_users = None
+    if sampled_users is not None and not TEST_MODE:
+        allowed_users = sampled_users | extra_users
 
     profiles_path = CATEGORY_PROFILES_DIR / f"user_profiles_{category}.jsonl"
     llm_path = LLM_OUTPUTS_DIR / f"user_preference_traits_{category}.jsonl"
@@ -427,6 +591,9 @@ def _process_single_category(category_file, position=0):
         current_heap = []
         current_rating_sum = 0.0
         current_rating_count = 0
+        keep_current = True
+        category_users_seen = 0
+        allowed_users_seen = 0
 
         with open(path, "rb") as f:
             for i, line in enumerate(tqdm(f, desc=f"Reading reviews for {category}", unit="reviews",
@@ -439,47 +606,64 @@ def _process_single_category(category_file, position=0):
                     continue
                 if current_uid is None:
                     current_uid = uid
+                    keep_current = allowed_users is None or uid in allowed_users
+                    category_users_seen += 1
+                    if allowed_users is not None and uid in allowed_users:
+                        allowed_users_seen += 1
                 if uid != current_uid:
-                    reviews = [r for _, _, r in current_heap]
-                    uid_out, user, llm_record = process_user(
-                        current_uid, reviews, category, current_rating_sum, current_rating_count
-                    )
-                    user["recent_interactions"] = sorted(
-                        list(user["recent_interactions"]),
-                        key=lambda x: x["timestamp"],
-                        reverse=True
-                    )
-                    profiles_f.write(orjson.dumps(stringify_keys(user)) + b"\n")
-                    llm_f.write(orjson.dumps(llm_record) + b"\n")
-                    processed_users += 1
-                    if processed_users % LOG_EVERY_N_USERS == 0:
-                        log(f"✅ Processed {processed_users} users for {category}")
+                    if keep_current:
+                        reviews = [r for _, _, r in current_heap]
+                        uid_out, user, llm_record = process_user(
+                            current_uid, reviews, category, current_rating_sum, current_rating_count
+                        )
+                        user["recent_interactions"] = sorted(
+                            list(user["recent_interactions"]),
+                            key=lambda x: x["timestamp"],
+                            reverse=True
+                        )
+                        profiles_f.write(orjson.dumps(stringify_keys(user)) + b"\n")
+                        llm_f.write(orjson.dumps(llm_record) + b"\n")
+                        processed_users += 1
+                        if processed_users % LOG_EVERY_N_USERS == 0:
+                            log(f"✅ Processed {processed_users} users for {category}")
                     current_uid = uid
                     current_heap = []
                     current_rating_sum = 0.0
                     current_rating_count = 0
-                push_recent_review(current_heap, review, MAX_RECENT_REVIEWS)
-                rating = safe_get(review, "rating")
-                if isinstance(rating, (int, float)):
-                    current_rating_sum += rating
-                    current_rating_count += 1
+                    keep_current = allowed_users is None or uid in allowed_users
+                    category_users_seen += 1
+                    if allowed_users is not None and uid in allowed_users:
+                        allowed_users_seen += 1
+                if keep_current:
+                    push_recent_review(current_heap, review, MAX_RECENT_REVIEWS)
+                    rating = safe_get(review, "rating")
+                    if isinstance(rating, (int, float)):
+                        current_rating_sum += rating
+                        current_rating_count += 1
 
         if current_uid is not None:
-            reviews = [r for _, _, r in current_heap]
-            uid_out, user, llm_record = process_user(
-                current_uid, reviews, category, current_rating_sum, current_rating_count
-            )
-            user["recent_interactions"] = sorted(
-                list(user["recent_interactions"]),
-                key=lambda x: x["timestamp"],
-                reverse=True
-            )
-            profiles_f.write(orjson.dumps(stringify_keys(user)) + b"\n")
-            llm_f.write(orjson.dumps(llm_record) + b"\n")
+            if keep_current:
+                reviews = [r for _, _, r in current_heap]
+                uid_out, user, llm_record = process_user(
+                    current_uid, reviews, category, current_rating_sum, current_rating_count
+                )
+                user["recent_interactions"] = sorted(
+                    list(user["recent_interactions"]),
+                    key=lambda x: x["timestamp"],
+                    reverse=True
+                )
+                profiles_f.write(orjson.dumps(stringify_keys(user)) + b"\n")
+                llm_f.write(orjson.dumps(llm_record) + b"\n")
 
     log(f"✅ Saved category profiles → {profiles_path}")
     log(f"🧠 Saved LLM outputs → {llm_path}")
-    log(f"📊 Category stats: {category} users={processed_users}")
+    if allowed_users is not None and not TEST_MODE:
+        log(
+            f"📊 Category stats: {category} processed={processed_users} "
+            f"target_in_category={allowed_users_seen} total_users={category_users_seen}"
+        )
+    else:
+        log(f"📊 Category stats: {category} users={processed_users} total_users={category_users_seen}")
 
 
 def build_profiles_per_category():
@@ -487,14 +671,35 @@ def build_profiles_per_category():
     log(f"📚 Categories: {len(CATEGORY_FILES)}")
     workers = max(1, min(6, int(CATEGORY_WORKERS)))
     log(f"🧵 Category workers: {workers}")
+    sampled_users = None
+    if USE_SAMPLED_USERS and not TEST_MODE:
+        sampled_users = load_sampled_users(SAMPLED_USERS_FILE)
+        log(f"🎯 Sampled users loaded: {len(sampled_users)} from {SAMPLED_USERS_FILE}")
+    elif USE_SAMPLED_USERS and TEST_MODE:
+        log("⚠️ USE_SAMPLED_USERS ignored because TEST_MODE is active")
     if workers == 1:
         for idx, category_file in enumerate(CATEGORY_FILES):
-            _process_single_category(category_file, position=idx)
+            _process_single_category(
+                category_file,
+                sampled_users=sampled_users,
+            extra_users_per_category=EXTRA_USERS_PER_CATEGORY,
+            extra_seed=RANDOM_SEED + idx,
+            position=idx,
+        )
         return None
 
     with ThreadPoolExecutor(max_workers=workers) as executor:
         tasks = [(idx, category_file) for idx, category_file in enumerate(CATEGORY_FILES)]
-        list(executor.map(lambda x: _process_single_category(x[1], position=x[0]), tasks))
+        list(executor.map(
+            lambda x: _process_single_category(
+                x[1],
+                sampled_users=sampled_users,
+                extra_users_per_category=EXTRA_USERS_PER_CATEGORY,
+                extra_seed=RANDOM_SEED + x[0],
+                position=x[0],
+            ),
+            tasks,
+        ))
 
     return None
 
@@ -554,13 +759,40 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="LLM-based User Profile Builder with Global Merge")
     parser.add_argument("--mode", choices=["users", "merge", "all"], default="all")
+    parser.add_argument("--llm-backend", choices=["ollama", "huggingface"], default=LLM_BACKEND,
+                        help="LLM backend to use (default: ollama).")
     parser.add_argument("--category-workers", type=int, default=CATEGORY_WORKERS,
                         help="Number of parallel category workers (1-6).")
+    parser.add_argument("--use-sampled-users", action="store_true", default=USE_SAMPLED_USERS,
+                        help="Use users from user_quartiles_sampled.tsv (non-test only).")
+    parser.add_argument("--sampled-users-file", type=pathlib.Path, default=SAMPLED_USERS_FILE,
+                        help="TSV file with header including user_id.")
+    parser.add_argument("--extra-users-per-category", type=int, default=EXTRA_USERS_PER_CATEGORY,
+                        help="Extra random users per category (excluded from sampled set).")
+    parser.add_argument("--extra-users-seed", type=int, default=RANDOM_SEED,
+                        help="Random seed for extra users sampling.")
     args = parser.parse_args()
 
-    log("🤖 LLM backend: ollama")
+    LLM_BACKEND = args.llm_backend
+    log(f"🤖 LLM backend: {LLM_BACKEND}")
+    if LLM_BACKEND == "huggingface":
+        log(f"🧠 LLM model: {HF_MODEL_ID}")
+    else:
+        log(f"🧠 LLM model: {OLLAMA_MODEL}")
     CATEGORY_WORKERS = max(1, min(6, int(args.category_workers)))
+    USE_SAMPLED_USERS = bool(args.use_sampled_users)
+    SAMPLED_USERS_FILE = args.sampled_users_file
+    EXTRA_USERS_PER_CATEGORY = max(0, int(args.extra_users_per_category))
+    RANDOM_SEED = int(args.extra_users_seed)
     log(f"🧵 Category workers: {CATEGORY_WORKERS}")
+    if USE_SAMPLED_USERS and not TEST_MODE:
+        log(f"👥 User filter enabled: {SAMPLED_USERS_FILE}")
+    else:
+        log("👥 User filter disabled: processing all users")
+    if USE_SAMPLED_USERS and not TEST_MODE:
+        log(f"🧩 Using sampled users from: {SAMPLED_USERS_FILE}")
+        if EXTRA_USERS_PER_CATEGORY > 0:
+            log(f"🎲 Extra users per category: {EXTRA_USERS_PER_CATEGORY} (seed={RANDOM_SEED})")
 
     category_profiles = None
     if args.mode in ["users", "all"]:
