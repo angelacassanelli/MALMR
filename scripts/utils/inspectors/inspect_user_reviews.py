@@ -28,7 +28,7 @@ CATEGORY_FILES = [
 # ===== PARAMETERS =====
 TEST_MODE = False
 MAX_TEST_REVIEWS = 10
-TOKEN_THRESHOLD = 2500
+TOKEN_THRESHOLD = 3000
 
 # ===== UTILITY FUNCTIONS =====
 def safe_get(d, key, default=None):

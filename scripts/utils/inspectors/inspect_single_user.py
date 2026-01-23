@@ -45,6 +45,15 @@ Usage:
 RAW_IDS_DIR = Path("data/raw/pureIDS_5core")
 USER_PROFILES_FILE = Path("data/processed/user_profiles.jsonl")
 USER_PROFILES_PER_CATEGORY_DIR = Path("data/processed/user_profiles_per_category")
+RAW_REVIEWS_DIR = Path("data/raw/reviews_5core")
+RAW_REVIEW_FILES = [
+    "Home_and_Kitchen.jsonl",
+    "Clothing_Shoes_and_Jewelry.jsonl",
+    "Electronics.jsonl",
+    "Health_and_Household.jsonl",
+    "Tools_and_Home_Improvement.jsonl",
+    "Patio_Lawn_and_Garden.jsonl",
+]
 
 
 # UTILITY FUNCTIONS
@@ -86,12 +95,35 @@ def extract_user_profiles_per_category(user_id, directory):
     return profiles
 
 
+def extract_raw_reviews_per_category(user_id, reviews_dir, category_files, max_reviews=None):
+    """Extract raw reviews for a user_id from each category JSONL."""
+    results = {}
+    for filename in category_files:
+        path = reviews_dir / filename
+        if not path.exists():
+            continue
+        category = filename.replace(".jsonl", "")
+        user_reviews = []
+        with open(path, "r", encoding="utf-8") as f:
+            for line in tqdm(f, desc=f"Reading raw reviews for {category}"):
+                obj = json.loads(line)
+                if obj.get("user_id") == user_id:
+                    user_reviews.append(obj)
+                    if max_reviews is not None and len(user_reviews) >= max_reviews:
+                        break
+        if user_reviews:
+            results[category] = user_reviews
+    return results
+
+
 
 # MAIN
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Sample user profile extraction")
     parser.add_argument("--user_id", type=str, default=None, help="Specify a user_id to extract")
+    parser.add_argument("--max-reviews", type=int, default=None,
+                        help="Max raw reviews per category to print (default: all).")
     args = parser.parse_args()
 
     # 1️⃣ Determine user_id: either passed as argument or randomly sampled
@@ -118,3 +150,19 @@ if __name__ == "__main__":
             print(json.dumps(profile, indent=2))
     else:
         print(f"⚠️ No per-category profiles found for user {sample_user}")
+
+    # 4️⃣ Extract raw reviews per category
+    raw_reviews = extract_raw_reviews_per_category(
+        sample_user,
+        RAW_REVIEWS_DIR,
+        RAW_REVIEW_FILES,
+        max_reviews=args.max_reviews,
+    )
+    if raw_reviews:
+        print(f"\n⭐️ Raw reviews for user {sample_user} (per category):")
+        for cat, reviews in raw_reviews.items():
+            print(f"\nCategory: {cat} | Reviews: {len(reviews)}")
+            for r in reviews:
+                print(json.dumps(r, indent=2))
+    else:
+        print(f"⚠️ No raw reviews found for user {sample_user}")
