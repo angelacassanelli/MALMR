@@ -21,6 +21,9 @@ if not CONFIG_PATH.exists():
 with open(CONFIG_PATH, "r", encoding="utf-8") as f:
     CONFIG = yaml.safe_load(f)
 
+categories = CONFIG.get("categories", [])
+heuristics = CONFIG.get("heuristics", [])
+
 DATA_CONFIG = CONFIG.get("data")
 if not DATA_CONFIG:
     raise KeyError("❌ Config missing data section")
@@ -31,14 +34,17 @@ METADATA_PATH = ROOT_DIR / DATA_CONFIG.get("item_metadata_path")
 PROFILES_PATH = ROOT_DIR / DATA_CONFIG.get("user_profiles_path")
 
 EXPERIMENTAL_SETUP = CONFIG.get("experimental_setup")
-SEED = EXPERIMENTAL_SETUP.get("seed", 42) 
 
+SEED = EXPERIMENTAL_SETUP.get("seed", 42) 
 n_random_items = EXPERIMENTAL_SETUP.get("n_random_items", 0)
 n_most_popular_items = EXPERIMENTAL_SETUP.get("n_most_popular_items", 0)
 n_least_popular_items = EXPERIMENTAL_SETUP.get("n_least_popular_items", 0)
 n_output_items = EXPERIMENTAL_SETUP.get("n_output_items", None)
 merger_reward_type = EXPERIMENTAL_SETUP.get("merger_reward_type", MergerRewardType.POSITION_REWARDED)
-agent_weights = EXPERIMENTAL_SETUP.get("agent_weights", None)
+agent_weights = EXPERIMENTAL_SETUP.get(
+    "agent_weights",
+    {**{f"{c}_agent_wrapper": 1 for c in categories}, **{f"{h}_agent_wrapper": 1 for h in heuristics}},
+)
 
 ## Orchestrator' tools 
 
@@ -145,8 +151,7 @@ def merger(partial_lists: dict[str, list[str]]) -> list[str]:
         # Determine agent weight
         w = 1.0
         if merger_reward_type == MergerRewardType.AGENT_WEIGHTED:
-            if agent_weights is not None:
-                w = agent_weights.get(agent, 1.0)  # default 1.0 if missing
+            w = agent_weights.get(agent, 1.0)  # default 1.0 if missing
 
         # Compute score for each item
         for rank, item in enumerate(ranked_list, start=1):
