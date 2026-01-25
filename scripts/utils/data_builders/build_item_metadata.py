@@ -408,9 +408,7 @@ def build_item_card(meta, combined_nps, rating_stats):
             "average_rating": avg_rating,
             "rating_number": rating_count,
         },
-        "semantic_profile": {
-            "noun_phrases": combined_nps[:MAX_NOUNPHRASES]
-        }
+        "item_descriptors": combined_nps[:MAX_NOUNPHRASES]
     }
 
 # ---------------- MAIN ----------------
