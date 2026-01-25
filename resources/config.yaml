@@ -53,8 +53,8 @@ experimental_setup:
   seed: 42 
 
   n_users: 1
-  n_users_per_quartile: 25
-  n_input_items: 20
+  n_users_per_quartile: 1
+  n_input_items: 10
   n_output_items: null # use null for no cut
 
   n_random_items: 1

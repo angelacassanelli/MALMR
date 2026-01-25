@@ -49,9 +49,9 @@ agent_weights = EXPERIMENTAL_SETUP.get(
 ## Orchestrator' tools 
 
 @tool
-def dispatcher(user_id: str, items: list[str]) -> dict:
+def dispatcher(user_id: str, recommendation_list: list[str]) -> dict:
     """
-    Dispatch input items to specialist sub-agents in a multi-agent reranking system.
+    Dispatch recommendation_list items to specialist sub-agents in a multi-agent reranking system.
 
     This tool does the following:
 
@@ -90,7 +90,7 @@ def dispatcher(user_id: str, items: list[str]) -> dict:
 
     # First pass: group items by category
     category_items = {}
-    for item in items:
+    for item in recommendation_list:
         category = ITEM_CATEGORY_MAPPING.get(item)
         if category is None:
             print(f"\n⚠️ Item '{item}' has no valid category and will be skipped")
@@ -101,7 +101,7 @@ def dispatcher(user_id: str, items: list[str]) -> dict:
 
     # Second pass: add random items per category
     for category, cat_items in category_items.items():
-        other_items = [i for i in items if i not in cat_items]
+        other_items = [i for i in recommendation_list if i not in cat_items]
 
         random_items = random.sample(other_items, min(n_random_items, len(other_items))) if other_items else []
         merged_items = cat_items + random_items
@@ -113,7 +113,7 @@ def dispatcher(user_id: str, items: list[str]) -> dict:
     # Only includes items present in the global item-count mapping
     input_items_global_counts = {}
 
-    for item in items:
+    for item in recommendation_list:
         if item in ITEM_COUNT_MAPPING:
             input_items_global_counts[item] = ITEM_COUNT_MAPPING[item]
         else:
@@ -135,17 +135,22 @@ def dispatcher(user_id: str, items: list[str]) -> dict:
 
 
 @tool
-def merger(partial_lists: dict[str, list[str]]) -> list[str]:
+def merger(recommendation_list: list[str], partial_lists: dict[str, list[str]]) -> list[str]:
     """
     Merge multiple ranked lists from agents into a single ranked list.
 
     Supports two reward types: POSITION_REWARDED or AGENT_WEIGHTED.
     Always returns items sorted in descending order (higher score = better rank).
     Uses weight = 1.0 if missing.
+    Adds the original input position score from recommendation_list to each item.
     """
     print("\n🔧 Invoking merger tool...")
 
     scores = defaultdict(float)
+    
+    # Seed scores with recommendation_list positions (1-based).
+    for rank, item in enumerate(recommendation_list, start=1):
+        scores[item] += rank
 
     for agent, ranked_list in partial_lists.items():
         # Determine agent weight

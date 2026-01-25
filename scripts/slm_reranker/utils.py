@@ -129,9 +129,7 @@ def extract_items_for_sampled_users_from_quartiles(recommendations_file, sampled
 
 
 def extract_items_for_users_from_quartiles_with_sampling(recommendations_file, sampled_users_file, n_users_per_quartile, n_input_items):
-    """
-    ❌ CURRENTLY NOT USED 
-
+    """    
     Extract items for a random subset of users per quartile from a TSV file.
 
     Instead of using all users in `sampled_users_file`, this function:

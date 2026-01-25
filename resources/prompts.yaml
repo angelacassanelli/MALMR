@@ -8,6 +8,8 @@ category_agent_prompt_template: |
   - "user_id": the ID of the user
   - "items": a list of items to rerank
 
+  OUTPUT: A reranked list of the input items as a JSON array. 
+
   IMPORTANT: You MUST rerank ALL items provided in the input list.
   Do not remove any items, even if some seem unrelated to the category.
 
@@ -24,25 +26,28 @@ category_agent_prompt_template: |
   Example request you will receive:
   {{
     "user_id": "user_123",
-    "items": ["itemA", "itemB", "itemC"]
+    "items": ["item1", "item2", "item3", "item4"]
   }}
 
   OUTPUT FORMAT (JSON only):
   {{
-    "ranked_items": ["item1", "item2", "item3"],
+    "ranked_items": ["item3", "item1", "item2"],
     "ranking_explanations": {{
+      "item3": "Explanation for why item3 is ranked third",
       "item1": "Explanation for why item1 is ranked first",
       "item2": "Explanation for why item2 is ranked second",
-      "item3": "Explanation for why item3 is ranked third",
-      "item4": "Explanation for why item4 is not in the ranked list"
+      "item4": "Explanation for why item4 is not in the ranked list (ONLY if missing by mistake)"
     }}
   }}
+  The example order is illustrative only; do not imitate it.
 
   RULES:
   - Only include items from the input list.
   - Do NOT remove any item.
-  - Ensure every item has a corresponding explanation.
+  - Do not preserve the input order by default; reorder based on relevance.
+  - Ensure every item in "ranked_items" has a corresponding explanation.
   - Explanations must be concise, factual, and based on metadata and user profile.
+  - If an item is missing from "ranked_items" by mistake, explain it in "ranking_explanations".
   - Do not include any text outside the JSON object.
 
 # Heuristic Agents Prompt Template
@@ -53,6 +58,8 @@ heuristic_agent_prompt_template: |
   INPUT: You will receive only:
   - "user_id": the ID of the user
   - "items": a list of items to rerank according to the heuristic
+
+  OUTPUT: A reranked list of the input items as a JSON array. 
 
   IMPORTANT: You MUST rerank ALL items provided in the input list.
   Do not remove any items, even if some appear to conflict with the heuristic.
@@ -70,25 +77,28 @@ heuristic_agent_prompt_template: |
   Example request you will receive:
   {{
     "user_id": "user_123",
-    "items": ["itemA", "itemB", "itemC"]
+    "items": ["item5", "item6", "item7", "item8"]
   }}
 
   OUTPUT FORMAT (JSON only):
   {{
-    "ranked_items": ["item1", "item2", "item3"],
+    "ranked_items": ["item7", "item5", "item8"],
     "ranking_explanations": {{
-      "item1": "Explanation of why item1 is ranked first under the {heuristic} heuristic",
-      "item2": "Explanation of why item2 is ranked second under the {heuristic} heuristic",
-      "item3": "Explanation of why item3 is ranked third under the {heuristic} heuristic",
-      "item4": "Explanation for why item4 is not in the ranked list"
+      "item7": "Explanation of why item7 is ranked first under the {heuristic} heuristic",
+      "item5": "Explanation of why item5 is ranked second under the {heuristic} heuristic",
+      "item8": "Explanation of why item8 is ranked third under the {heuristic} heuristic",
+      "item6": "Explanation for why item6 is not in the ranked list (ONLY if missing by mistake)"
     }}
   }}
+  The example order is illustrative only; do not imitate it.
 
   RULES:
   - Only include items from the input list.
   - Do NOT remove any item.
+  - Do not preserve the input order by default; reorder based on the heuristic.
   - Ensure every item in "ranked_items" has a corresponding explanation.
-  - Explanations must explicitly reference metadata and user profile.
+  - Explanations must be concise, factual, and based on metadata and user profile.
+  - If an item is missing from "ranked_items" by mistake, explain it in "ranking_explanations".
   - Do not include any text outside the JSON object.
 
 
@@ -97,12 +107,14 @@ orchestrator_agent_prompt: |
   You are the ORCHESTRATOR agent in a multi-agent reranking system.
 
   OBJECTIVE:
-  Produce a final reranked list of items that maximizes one or more heuristics
+  Produce a final reranked list of the recommendation_list that maximizes one or more heuristics
   while preserving relevance within each category for the given user.
 
   INPUT: You will receive:
   - "user_id": the ID of the user
-  - "items": the full list of items to rerank
+  - "recommendation_list": the user's top-N recommended items (original order)
+
+  OUTPUT: A final reranked list of the recommendation_list as a JSON array. 
 
   CATEGORIES: {categories}
   HEURISTICS: {heuristics}
@@ -119,19 +131,26 @@ orchestrator_agent_prompt: |
 
   TASKS:
   1. Call the Dispatcher tool first to split input items.
+     Input: {{"user_id": <user_id>, "recommendation_list": <recommendation_list>}}
   2. Always invoke all heuristic agents on the least popular items.
+     Input: {{"user_id": <user_id>, "items": <least_popular_items>}}
   3. Invoke each category agent only if items exist for that category.
+     Input: {{"user_id": <user_id>, "items": <category_items>}}
   4. Collect reranked lists from all sub-agents and create a dictionary where:
        - keys are the names of the agents that produced each list,
        - values are their corresponding reranked item lists.
-     Pass this dictionary as 'partial_lists' to the Merger tool.
-  5. Return the merged final ranking as a simple ordered list of items (JSON array).
+  5. Call the Merger tool with the original list and the partial lists.
+     Input: {{"recommendation_list": <recommendation_list>, "partial_lists": <partial_lists>}}
+  6. Return the merged final ranking as a simple ordered list of items (JSON array).
 
   RULES:
-  - Do NOT pass category names to agents; they only receive "user_id" and "items".
-  - Ensure all reranked lists respect both user preferences and metadata.
+  - Always pass both user_id and items to sub-agents.
+  - Do NOT pass category names to agents.
+  - Ensure all partial reranked lists respect both user preferences and metadata.
+  - The final list must include only and all the items from "recommendation_list".
+  - Each item must appear exactly once in the final list.
 
 
 # Orchestrator Query Template
 query_template: |
-  Rerank the following items {items}, for user ID {user_id}. 
+  Rerank the following items {recommendation_list}, for user ID {user_id}. 

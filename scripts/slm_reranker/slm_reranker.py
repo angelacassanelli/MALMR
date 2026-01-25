@@ -5,7 +5,7 @@ from agents import create_specialist_agents, create_orchestrator_agent
 from agent_wrappers import create_agent_wrappers
 from models import load_models
 from tools import dispatcher, merger, retrieve_item_metadata, retrieve_user_profile
-from utils import format_duration, extract_items_for_sampled_users, extract_items_for_sampled_users_from_quartiles
+from utils import format_duration, extract_items_for_sampled_users, extract_items_for_sampled_users_from_quartiles, extract_items_for_users_from_quartiles_with_sampling
 
 
 WORKING_DIR = Path(__file__).resolve().parent  # slm_reranker
@@ -82,8 +82,9 @@ def main():
     SEED = EXPERIMENTAL_SETUP.get("seed", 42) 
     random.seed(SEED) 
 
-    sampled_data = extract_items_for_sampled_users(recommendations_path, n_users=n_users, n_input_items=n_input_items) # use for random users sampling
-    # sampled_data = extract_items_for_sampled_users_from_quartiles(recommendations_path, sampled_users_path, n_input_items=n_input_items) # use for sampled users per quartiles
+    # sampled_data = extract_items_for_sampled_users(recommendations_path, n_users=n_users, n_input_items=n_input_items) # use for random users sampling from all recommendations
+    sampled_data = extract_items_for_users_from_quartiles_with_sampling(recommendations_path, sampled_users_path, n_users_per_quartile=n_users_per_quartile, n_input_items=n_input_items) # use for sampling users per quartiles
+    # sampled_data = extract_items_for_sampled_users_from_quartiles(recommendations_path, sampled_users_path, n_input_items=n_input_items) # use for all (already) sampled users per quartiles
     print(f"✅ Sampled recommendations from {recommendations_path} for users IDs: {list(sampled_data.keys())}")
 
 
@@ -132,7 +133,7 @@ def main():
 
     orchestrator_tools = [dispatcher, merger]
 
-    for i, (user, items) in enumerate(sampled_data.items(), start=1):
+    for i, (user, recommendation_list) in enumerate(sampled_data.items(), start=1):
         user_start_time = time.time()
         print(f"\n🚀 #{i} Starting user {user} @ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
 
@@ -158,7 +159,7 @@ def main():
             heuristics=heuristics,
             agent_wrappers=[t.__name__ for t in agent_wrappers]
         )
-        orchestrator_query = query_template.format(items=items, user_id=user)
+        orchestrator_query = query_template.format(recommendation_list=recommendation_list, user_id=user)
 
         ## Create orchestrator agent        
         orchestrator_agent = create_orchestrator_agent(
