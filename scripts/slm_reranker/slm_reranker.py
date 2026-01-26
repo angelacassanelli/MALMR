@@ -83,8 +83,8 @@ def main():
     random.seed(SEED) 
 
     # sampled_data = extract_items_for_sampled_users(recommendations_path, n_users=n_users, n_input_items=n_input_items) # use for random users sampling from all recommendations
-    sampled_data = extract_items_for_users_from_quartiles_with_sampling(recommendations_path, sampled_users_path, n_users_per_quartile=n_users_per_quartile, n_input_items=n_input_items) # use for sampling users per quartiles
-    # sampled_data = extract_items_for_sampled_users_from_quartiles(recommendations_path, sampled_users_path, n_input_items=n_input_items) # use for all (already) sampled users per quartiles
+    # sampled_data = extract_items_for_users_from_quartiles_with_sampling(recommendations_path, sampled_users_path, n_users_per_quartile=n_users_per_quartile, n_input_items=n_input_items) # use for sampling users per quartiles
+    sampled_data = extract_items_for_sampled_users_from_quartiles(recommendations_path, sampled_users_path, n_input_items=n_input_items) # use for all (already) sampled users per quartiles
     print(f"✅ Sampled recommendations from {recommendations_path} for users IDs: {list(sampled_data.keys())}")
 
 
