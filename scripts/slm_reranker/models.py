@@ -1,5 +1,6 @@
 from enum import Enum
 from langchain_ollama import ChatOllama
+import json
 from langchain_huggingface import ChatHuggingFace, HuggingFaceEndpoint, HuggingFacePipeline
 
 
@@ -88,6 +89,34 @@ def load_hf_local(model, task, max_new_tokens, temperature):
     )
 
 
+def _patch_hf_tool_call_parser() -> None:
+    """Patch HF tool-call parser to handle double-encoded JSON args."""
+    try:
+        import langchain_huggingface.chat_models.huggingface as hf_chat
+    except Exception:
+        return
+
+    original = getattr(hf_chat, "parse_tool_call", None)
+    if not callable(original):
+        return
+
+    def _parse_tool_call_with_double_json(raw_tool_call, *, partial=False, strict=False, return_id=True):
+        parsed = original(
+            raw_tool_call, partial=partial, strict=strict, return_id=return_id
+        )
+        if parsed and isinstance(parsed.get("args"), str):
+            try:
+                parsed_args = json.loads(parsed["args"])
+                parsed["args"] = parsed_args
+                tool_name = parsed.get("name", "unknown_tool")
+                print(f"⚠️ Patched tool args from string to dict for {tool_name}")
+            except json.JSONDecodeError:
+                pass
+        return parsed
+
+    hf_chat.parse_tool_call = _parse_tool_call_with_double_json
+
+
 def load_models(config):
     """
     Load LLM and SLM chat models based on the configuration.
@@ -155,6 +184,7 @@ def load_models(config):
         llm, slm = loaded_models
 
     elif backend in {Backend.HF_LOCAL, Backend.HF_REMOTE}:
+        _patch_hf_tool_call_parser()
         cfg = MODELS.get(Backend.HF)
         
         for model in models_to_load:
@@ -183,6 +213,4 @@ def load_models(config):
         
     print(f"✅ Models loaded using {backend} backend")
     return llm, slm
-
-
 
