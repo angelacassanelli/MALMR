@@ -7,3 +7,4 @@ data/recommendations/ItemKNN_params.tsv filter=lfs diff=lfs merge=lfs -text
 data/recommendations/ItemKNN.tsv filter=lfs diff=lfs merge=lfs -text
 data/recommendations/user_item_ratings.tsv filter=lfs diff=lfs merge=lfs -text
 data/processed/item_metadata.jsonl filter=lfs diff=lfs merge=lfs -text
+log/*.log filter=lfs diff=lfs merge=lfs -text
