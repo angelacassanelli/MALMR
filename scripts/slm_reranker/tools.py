@@ -150,7 +150,7 @@ def merger(recommendation_list: list[str], partial_lists: dict[str, list[str]]) 
     
     # Seed scores with recommendation_list positions (1-based).
     for rank, item in enumerate(recommendation_list, start=1):
-        scores[item] += rank
+        scores[item] += 1 / rank
 
     for agent, ranked_list in partial_lists.items():
         # Determine agent weight
@@ -163,7 +163,7 @@ def merger(recommendation_list: list[str], partial_lists: dict[str, list[str]]) 
             if merger_reward_type == MergerRewardType.POSITION_REWARDED:
                 scores[item] += 1 / rank
             elif merger_reward_type == MergerRewardType.AGENT_WEIGHTED:
-                scores[item] += rank * w
+                scores[item] += (1 / rank) * w
             else:
                 raise ValueError(f"⚠️ Unsupported reward_type: {merger_reward_type}")
 
