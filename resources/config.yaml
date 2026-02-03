@@ -2,8 +2,9 @@
 
 data:
   recommendations:
-    recommendations_method: "itemknn"   # itemknn | bprmf
+    recommendations_method: "itemknn"   # itemknn | userknn | bprmf
     itemknn_path: data/recommendations/ItemKNN.tsv
+    userknn_path: "data/recommendations/UserKNN.tsv" 
     bprmf_path: "data/recommendations/BPRMFBatch.tsv" # currently not used
 
   sampled_users_path: "data/processed/user_quartiles_sampled.tsv"

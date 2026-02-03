@@ -61,6 +61,7 @@ def main():
     
     recommendation_method_paths = {
         "itemknn": RECOMMENDATIONS.get("itemknn_path"),
+        "userknn": RECOMMENDATIONS.get("userknn_path"),
         "bprmf": RECOMMENDATIONS.get("bprmf_path")
     }
     recommendation_method = RECOMMENDATIONS.get("recommendations_method")
