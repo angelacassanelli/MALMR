@@ -1,8 +1,11 @@
+data/processed/item_category_mapping.json filter=lfs diff=lfs merge=lfs -text
+data/processed/item_count_mapping.json filter=lfs diff=lfs merge=lfs -text
+data/processed/item_metadata.jsonl filter=lfs diff=lfs merge=lfs -text
 data/processed/user_profiles.jsonl filter=lfs diff=lfs merge=lfs -text
 data/processed/user_quartiles.tsv filter=lfs diff=lfs merge=lfs -text
 data/processed/user_quartiles_sampled.tsv filter=lfs diff=lfs merge=lfs -text
-data/processed/item_category_mapping.json filter=lfs diff=lfs merge=lfs -text
-data/processed/item_count_mapping.json filter=lfs diff=lfs merge=lfs -text
+data/processed/users_for_least_popular_items_n100.tsv filter=lfs diff=lfs merge=lfs -text
+data/processed/users_for_least_popular_items_n500.tsv filter=lfs diff=lfs merge=lfs -text
 data/recommendations/ItemKNN_params.tsv filter=lfs diff=lfs merge=lfs -text
 data/recommendations/ItemKNN.tsv filter=lfs diff=lfs merge=lfs -text
 data/recommendations/UserKNN_params.tsv filter=lfs diff=lfs merge=lfs -text
@@ -11,7 +14,6 @@ data/recommendations/user_item_ratings.tsv filter=lfs diff=lfs merge=lfs -text
 data/recommendations/user_item_ratings_train.tsv filter=lfs diff=lfs merge=lfs -text
 data/recommendations/user_item_ratings_test.tsv filter=lfs diff=lfs merge=lfs -text
 data/recommendations/user_item_ratings_val.tsv filter=lfs diff=lfs merge=lfs -text
-data/processed/item_metadata.jsonl filter=lfs diff=lfs merge=lfs -text
 log/*.log filter=lfs diff=lfs merge=lfs -text
 reranked/log/*.log filter=lfs diff=lfs merge=lfs -text
 reranked/tsv/*.tsv filter=lfs diff=lfs merge=lfs -text

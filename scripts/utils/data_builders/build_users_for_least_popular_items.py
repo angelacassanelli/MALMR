@@ -1,10 +1,10 @@
 """
-Build a TSV of users recommended the N least popular items.
+Build a TSV of users in the test set who have interacted with at least one item
+among the N least popular items from item_count_mapping.
 
 Run:
 python3 scripts/utils/data_builders/build_users_for_least_popular_items.py \
-  --recommendations data/recommendations/ItemKNN.tsv \
-  --n 1000
+  --n 100
 """
 
 import argparse
@@ -13,7 +13,9 @@ import json
 from heapq import nsmallest
 from pathlib import Path
 
-OUTPUT_PATH = Path("data/processed/users_for_least_popular_items.tsv")
+OUTPUT_PATH_PREFIX = "data/processed/users_for_least_popular_items_n"
+ITEM_COUNT_MAPPING = Path("data/processed/item_count_mapping.json")
+USER_ITEM_RATINGS_TEST = Path("data/recommendations/user_item_ratings_test.tsv")
 
 
 def load_item_counts(path: Path) -> dict:
@@ -32,7 +34,7 @@ def select_least_popular_items(item_counts: dict, n_items: int) -> dict:
     return {item_id: count for item_id, count in smallest}
 
 
-def iter_recommendations(path: Path):
+def iter_user_item_ratings(path: Path):
     with path.open("r", encoding="utf-8") as f:
         for line in f:
             line = line.rstrip("\n")
@@ -49,20 +51,14 @@ def main():
     parser = argparse.ArgumentParser(
         description=(
             "Select the N least popular items from the item count mapping and "
-            "extract users who received those items in recommendations."
+            "extract users who have those items in user_item_ratings_test."
         )
     )
     parser.add_argument(
         "--item-count-mapping",
         type=Path,
-        default=Path("data/processed/item_count_mapping.json"),
+        default=ITEM_COUNT_MAPPING,
         help="Path to item_count_mapping.json",
-    )
-    parser.add_argument(
-        "--recommendations",
-        type=Path,
-        required=True,
-        help="Path to recommendations TSV (user_id<TAB>item_id<TAB>score).",
     )
     parser.add_argument(
         "--n",
@@ -78,14 +74,15 @@ def main():
     if not args.item_count_mapping.exists():
         raise FileNotFoundError(f"Missing item count mapping: {args.item_count_mapping}")
 
-    if not args.recommendations.exists():
-        raise FileNotFoundError(f"Missing recommendations file: {args.recommendations}")
+    if not USER_ITEM_RATINGS_TEST.exists():
+        raise FileNotFoundError(f"Missing user item ratings test file: {USER_ITEM_RATINGS_TEST}")
 
     print("🚀 Starting users-for-least-popular-items build")
     print(f"📦 Item count mapping: {args.item_count_mapping}")
-    print(f"📄 Recommendations file: {args.recommendations}")
+    print(f"📄 User item ratings (test): {USER_ITEM_RATINGS_TEST}")
     print(f"🔢 N least popular items: {args.n}")
-    print(f"💾 Output: {OUTPUT_PATH}")
+    output_path = Path(f"{OUTPUT_PATH_PREFIX}{args.n}.tsv")
+    print(f"💾 Output: {output_path}")
 
     item_counts = load_item_counts(args.item_count_mapping)
     print(f"✅ Loaded item counts: {len(item_counts):,} items")
@@ -94,16 +91,20 @@ def main():
     least_item_set = set(least_items.keys())
     print(f"✅ Selected least popular items: {len(least_items):,}")
 
-    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    with OUTPUT_PATH.open("w", encoding="utf-8", newline="") as out_f:
+    rows = []
+    for user_id, item_id in iter_user_item_ratings(USER_ITEM_RATINGS_TEST):
+        if item_id in least_item_set:
+            rows.append((user_id, item_id, least_items[item_id]))
+
+    rows.sort(key=lambda r: (-r[2], r[0], r[1]))
+
+    with output_path.open("w", encoding="utf-8", newline="") as out_f:
         writer = csv.writer(out_f, delimiter="\t")
         writer.writerow(["user_id", "item_id", "item_count"])
-        rows_written = 0
-        for user_id, item_id in iter_recommendations(args.recommendations):
-            if item_id in least_item_set:
-                writer.writerow([user_id, item_id, least_items[item_id]])
-                rows_written += 1
+        writer.writerows(rows)
+        rows_written = len(rows)
 
     print(f"✅ Done. Rows written: {rows_written:,}")
 
