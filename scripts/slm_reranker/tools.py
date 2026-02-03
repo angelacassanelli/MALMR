@@ -61,15 +61,13 @@ def dispatcher(user_id: str, recommendation_list: list[str]) -> dict:
     - Assigns all items from the user's list that belong to the category.
     - Optionally adds up to `n_random_items` additional items randomly sampled from 
         other categories **within the same user's list** for contextual comparison.
-    3. Prepares a "Least_Popular" list for heuristic agents:
-    - Selects the top-N items based on their global occurrence counts in the 
-        dataset (using the global item-count mapping).
-    - Items not present in the global mapping are skipped and logged.
-
+    3. Prepares a heuristic-specific list for each heuristic agent:
+    - Selects the bottom-N items by global occurrence count (least popular) from the user's list.
+    ...
     Returns:
         dict: A dictionary with:
             - Each category key mapping to the list of items assigned to that category.
-            - "Least_Popular" key mapping to the top-N globally popular items from the user's list.
+            - Each heuristic key (e.g., "fairness") mapping to the corresponding heuristic item list.
     """
 
     print("\n🔧 Invoking dispatcher tool...")
@@ -119,17 +117,17 @@ def dispatcher(user_id: str, recommendation_list: list[str]) -> dict:
         else:
             print(f"⚠️ Item '{item}' skipped: not found in global item-count mapping")
 
-    popular_items = sorted(
+    least_popular_items = sorted(
         input_items_global_counts.items(), key=lambda x: x[1], reverse=False
     )
 
-    popular_items = [item for item, _ in popular_items[:n_most_popular_items]]
+    least_popular_items = [item for item, _ in least_popular_items[:n_least_popular_items]]
 
     print(f"🔍 Least popular items (global count):")
-    for item in popular_items:
+    for item in least_popular_items:
         print(f"    🔸 item {item} (global count: {ITEM_COUNT_MAPPING.get(item, 0)})")
 
-    result["Least_Popular"] = popular_items
+    result["fairness"] = least_popular_items
     
     return result
 
