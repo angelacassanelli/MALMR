@@ -6,9 +6,7 @@ data/processed/user_quartiles.tsv filter=lfs diff=lfs merge=lfs -text
 data/processed/user_quartiles_sampled.tsv filter=lfs diff=lfs merge=lfs -text
 data/processed/users_for_least_popular_items_n100.tsv filter=lfs diff=lfs merge=lfs -text
 data/processed/users_for_least_popular_items_n500.tsv filter=lfs diff=lfs merge=lfs -text
-data/recommendations/ItemKNN_params.tsv filter=lfs diff=lfs merge=lfs -text
 data/recommendations/ItemKNN.tsv filter=lfs diff=lfs merge=lfs -text
-data/recommendations/UserKNN_params.tsv filter=lfs diff=lfs merge=lfs -text
 data/recommendations/UserKNN.tsv filter=lfs diff=lfs merge=lfs -text
 data/recommendations/user_item_ratings.tsv filter=lfs diff=lfs merge=lfs -text
 data/recommendations/user_item_ratings_train.tsv filter=lfs diff=lfs merge=lfs -text
