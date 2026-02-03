@@ -3,43 +3,30 @@ import pandas as pd
 import numpy as np
 
 # ---------------- CONFIGURATION ----------------
-SAMPLE_PER_QUARTILE = 25
+SAMPLE_PER_QUARTILE = 150
 SAMPLE_RANDOM_SEED = 42
 
-INPUT_DIR = Path("data/raw/pureIDS_5core") # folder containing CSV files
-RECOMMENDATIONS_FILE = Path("data/recommendations/ItemKNN.tsv") # file with 61k users
+INPUT_FILE = Path("data/recommendations/user_item_ratings_train.tsv")
 OUTPUT_DIR = Path("data/processed")
 OUTPUT_FILE = OUTPUT_DIR / "user_quartiles.tsv"
 SAMPLED_OUTPUT_FILE = OUTPUT_DIR / "user_quartiles_sampled.tsv"
 # ------------------------------------------------
 
 def main():
-    print("📂 Loading recommendations file to get subset of users...")
-
-    # Load the user subset from recommendations (no header)
-    rec_df = pd.read_csv(RECOMMENDATIONS_FILE, sep="\t", header=None, usecols=[0])
-    rec_df.columns = ['user_id']  # assign a column name manually
-    subset_users = set(rec_df['user_id'].unique())
-    print(f"✅ Users in recommendation subset: {len(subset_users)}")
-
-    print("📂 Loading CSV files for rating counts...")
-    all_files = list(INPUT_DIR.glob("*.csv"))
-    if not all_files:
-        print("⚠️ No CSV files found in INPUT_DIR!")
+    print("📂 Loading train TSV for user counts...")
+    if not INPUT_FILE.exists():
+        print(f"⚠️ Input file not found: {INPUT_FILE}")
         return
 
-    user_counts = pd.Series(dtype=int)
-
-    # Aggregate rating counts per user across all files, but only for subset
-    for file in all_files:
-        print(f"📝 Processing {file.name}...")
-        df = pd.read_csv(file)
-        df = df[df['user_id'].isin(subset_users)]  # filter only subset users
-        counts = df['user_id'].value_counts()
-        user_counts = user_counts.add(counts, fill_value=0)
-
-    user_counts = user_counts.astype(int)
-    print(f"✅ Total unique users with ratings in subset: {len(user_counts)}")
+    df = pd.read_csv(
+        INPUT_FILE,
+        sep="\t",
+        header=None,
+        names=["user_id", "item_id", "rating"],
+        usecols=[0],
+    )
+    user_counts = df["user_id"].value_counts().astype(int)
+    print(f"✅ Total unique users in train: {len(user_counts)}")
 
     # Sort users by number of ratings (descending)
     sorted_users = user_counts.sort_values(ascending=False)
