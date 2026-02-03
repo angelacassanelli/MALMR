@@ -2,10 +2,11 @@
 
 data:
   recommendations:
-    recommendations_method: "itemknn"   # itemknn | userknn | bprmf
+    recommendations_method: "itemknn"   # itemknn | userknn | bprmf | multivae
     itemknn_path: data/recommendations/ItemKNN.tsv
     userknn_path: "data/recommendations/UserKNN.tsv" 
-    bprmf_path: "data/recommendations/BPRMFBatch.tsv" # currently not used
+    bprmf_path: "data/recommendations/BPRMFBatch.tsv" 
+    multivae_path: "data/recommendations/MultiVAE.tsv"
 
   sampled_users_path: "data/processed/user_quartiles_sampled.tsv"
   item_count_mapping_path: "data/processed/item_count_mapping.json"

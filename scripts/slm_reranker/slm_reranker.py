@@ -62,12 +62,13 @@ def main():
     recommendation_method_paths = {
         "itemknn": RECOMMENDATIONS.get("itemknn_path"),
         "userknn": RECOMMENDATIONS.get("userknn_path"),
-        "bprmf": RECOMMENDATIONS.get("bprmf_path")
+        "bprmf": RECOMMENDATIONS.get("bprmf_path"),
+        "multivae": RECOMMENDATIONS.get("multivae_path")
     }
     recommendation_method = RECOMMENDATIONS.get("recommendations_method")
 
     if recommendation_method not in recommendation_method_paths:
-        raise ValueError(f"❌ Invalid method '{recommendation_method}'. Use 'itemknn' or 'bprmf'.")
+        raise ValueError(f"❌ Invalid method '{recommendation_method}'. Use 'itemknn', 'userknn', 'bprmf', or 'multivae'.")
 
     recommendations_path = ROOT_DIR / recommendation_method_paths[recommendation_method]
     
