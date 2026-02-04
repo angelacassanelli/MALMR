@@ -1,6 +1,8 @@
 import random
 import pandas as pd
 from collections import defaultdict
+import json
+import re
 
 
 def format_duration(seconds: float) -> str:
@@ -17,6 +19,52 @@ def format_duration(seconds: float) -> str:
     parts.append(f"{secs:.2f}s")
 
     return " ".join(parts)
+
+
+def extract_ranked_items_from_text(text: str, max_items: int):
+    """
+    Extract ranked item_ids from a free-form LLM response.
+    Supports JSON lists/objects or raw text with item IDs (ASIN-like).
+    """
+    if not text:
+        return []
+
+    # 1) Try to extract from ```json ... ``` blocks
+    code_blocks = re.findall(r"```json\\s*([\\s\\S]*?)```", text, flags=re.IGNORECASE)
+    for block in code_blocks:
+        try:
+            data = json.loads(block)
+            if isinstance(data, list):
+                return [str(x) for x in data][:max_items]
+            if isinstance(data, dict):
+                for key in ["items", "ranking", "ranked_items", "list"]:
+                    if key in data and isinstance(data[key], list):
+                        return [str(x) for x in data[key]][:max_items]
+        except Exception:
+            pass
+
+    # 2) Try to parse the first JSON-like list in text
+    list_match = re.search(r"\\[[\\s\\S]*\\]", text)
+    if list_match:
+        list_text = list_match.group(0)
+        try:
+            data = json.loads(list_text)
+            if isinstance(data, list):
+                return [str(x) for x in data][:max_items]
+        except Exception:
+            pass
+
+    # 3) Fallback: extract ASIN-like tokens (10 chars, alnum, uppercase only)
+    items = re.findall(r"\\b[A-Z0-9]{10}\\b", text)
+    seen = set()
+    ordered = []
+    for it in items:
+        if it not in seen:
+            seen.add(it)
+            ordered.append(it)
+        if len(ordered) >= max_items:
+            break
+    return ordered
 
 
 def extract_items_for_sampled_users(file_path, n_users, n_input_items):

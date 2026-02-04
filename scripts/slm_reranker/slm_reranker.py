@@ -5,7 +5,13 @@ from agents import create_specialist_agents, create_orchestrator_agent
 from agent_wrappers import create_agent_wrappers
 from models import load_models
 from tools import dispatcher, merger, retrieve_item_metadata, retrieve_user_profile
-from utils import format_duration, extract_items_for_sampled_users, extract_items_for_sampled_users_from_quartiles, extract_items_for_users_from_quartiles_with_sampling
+from utils import (
+    format_duration,
+    extract_ranked_items_from_text,
+    extract_items_for_sampled_users,
+    extract_items_for_sampled_users_from_quartiles,
+    extract_items_for_users_from_quartiles_with_sampling,
+)
 
 
 WORKING_DIR = Path(__file__).resolve().parent  # slm_reranker
@@ -28,7 +34,9 @@ def main():
     5. Creates an orchestrator agent that coordinates the specialists.
     6. Dispatches user items to specialist agents and merges their outputs.
     7. Streams and prints the orchestrator's responses for each user.
-    8. Measures and prints execution time per user and overall.
+    8. Writes per-user ranked items to a TSV file named:
+       MALMR_{recommendation_method}_{user_source}.tsv
+    9. Measures and prints execution time per user and overall.
 
     Randomness and reproducibility:
 
@@ -72,21 +80,45 @@ def main():
 
     recommendations_path = ROOT_DIR / recommendation_method_paths[recommendation_method]
     
-    sampled_users_path = ROOT_DIR / DATA.get("sampled_users_path")
-
     ## Load experimental setup
     EXPERIMENTAL_SETUP = CONFIG.get("experimental_setup")
     
+    OUTPUT_DIR = ROOT_DIR / "data" / "reranked"
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    quartiles_users_path = DATA.get("quartiles_users_path")
+    leastpop_users_path = DATA.get("leastpop_users_path")
+    if not quartiles_users_path or not leastpop_users_path:
+        raise KeyError("❌ Config missing quartiles_users_path or leastpop_users_path")
+ 
+    user_source = EXPERIMENTAL_SETUP.get("user_source", "quartiles")
+
+    if user_source == "quartiles":
+        sampled_users_path = ROOT_DIR / quartiles_users_path
+    elif user_source == "leastpop":
+        sampled_users_path = ROOT_DIR / leastpop_users_path
+    else:
+        raise ValueError("❌ experimental_setup.user_source must be 'quartiles' or 'leastpop'")
+
+    OUTPUT_TSV_PATH = OUTPUT_DIR / f"MALMR_{recommendation_method}_{user_source}.tsv"
+    print(f"✅ User source: {user_source} | users file: {sampled_users_path}")
+
     n_users = EXPERIMENTAL_SETUP.get("n_users", 1)
     n_users_per_quartile = EXPERIMENTAL_SETUP.get("n_users_per_quartile", 25)
     n_input_items = EXPERIMENTAL_SETUP.get("n_input_items", 20)
+
+    output_items = EXPERIMENTAL_SETUP.get("n_output_items")
+    if output_items is None:
+        output_items = n_input_items
 
     SEED = EXPERIMENTAL_SETUP.get("seed", 42) 
     random.seed(SEED) 
 
     # sampled_data = extract_items_for_sampled_users(recommendations_path, n_users=n_users, n_input_items=n_input_items) # use for random users sampling from all recommendations
     # sampled_data = extract_items_for_users_from_quartiles_with_sampling(recommendations_path, sampled_users_path, n_users_per_quartile=n_users_per_quartile, n_input_items=n_input_items) # use for sampling users per quartiles
-    sampled_data = extract_items_for_sampled_users_from_quartiles(recommendations_path, sampled_users_path, n_input_items=n_input_items) # use for all (already) sampled users per quartiles
+    sampled_data = extract_items_for_sampled_users_from_quartiles(
+        recommendations_path, sampled_users_path, n_input_items=n_input_items
+    ) # use for all (already) sampled users per quartiles/leastpop
     print(f"✅ Sampled recommendations from {recommendations_path} for users IDs: {list(sampled_data.keys())}")
 
 
@@ -135,54 +167,75 @@ def main():
 
     orchestrator_tools = [dispatcher, merger]
 
-    for i, (user, recommendation_list) in enumerate(sampled_data.items(), start=1):
-        user_start_time = time.time()
-        print(f"\n🚀 #{i} Starting user {user} @ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+    with open(OUTPUT_TSV_PATH, "w", encoding="utf-8", newline="") as out_f:
+        out_f.write("user_id\titem_id\trank\n")
 
-        ## Load models
-        llm, slm = load_models(config=CONFIG)
+        for i, (user, recommendation_list) in enumerate(sampled_data.items(), start=1):
+            user_start_time = time.time()
+            print(f"\n🚀 #{i} Starting user {user} @ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
 
-        ## Create specialist agents
-        specialist_agents = create_specialist_agents(
-            agent_specs=agent_specs,
-            model=slm,
-            prompt_templates=prompt_templates,
-            tool_map=tool_map
-        )
-        print(f"✅ Specialist Agents created: {list(specialist_agents.keys())}")
+            ## Load models
+            llm, slm = load_models(config=CONFIG)
 
-        ## Wrap specialist agents as tools
-        agent_wrappers = create_agent_wrappers(specialist_agents)
-        print(f"✅ Specialist Agent-Wrappers created: {[t.__name__ for t in agent_wrappers]}")
+            ## Create specialist agents
+            specialist_agents = create_specialist_agents(
+                agent_specs=agent_specs,
+                model=slm,
+                prompt_templates=prompt_templates,
+                tool_map=tool_map
+            )
+            print(f"✅ Specialist Agents created: {list(specialist_agents.keys())}")
 
-        ## Orchestrator params
-        orchestrator_agent_prompt = orchestrator_agent_prompt_template.format(
-            categories=categories,
-            heuristics=heuristics,
-            agent_wrappers=[t.__name__ for t in agent_wrappers]
-        )
-        orchestrator_query = query_template.format(recommendation_list=recommendation_list, user_id=user)
+            ## Wrap specialist agents as tools
+            agent_wrappers = create_agent_wrappers(specialist_agents)
+            print(f"✅ Specialist Agent-Wrappers created: {[t.__name__ for t in agent_wrappers]}")
 
-        ## Create orchestrator agent        
-        orchestrator_agent = create_orchestrator_agent(
-            model=llm,
-            system_prompt=orchestrator_agent_prompt,
-            tools=orchestrator_tools + agent_wrappers
-        )
-        print(f"✅ Orchestrator agent created\n")
+            ## Orchestrator params
+            orchestrator_agent_prompt = orchestrator_agent_prompt_template.format(
+                categories=categories,
+                heuristics=heuristics,
+                agent_wrappers=[t.__name__ for t in agent_wrappers]
+            )
+            orchestrator_query = query_template.format(recommendation_list=recommendation_list, user_id=user)
 
-        for step in orchestrator_agent.stream({
-            "messages": [{"role": "user", "content": orchestrator_query}]
-        }):
-            for update in step.values():
-                for message in update.get("messages", []):
-                    message.pretty_print()
+            ## Create orchestrator agent
+            orchestrator_agent = create_orchestrator_agent(
+                model=llm,
+                system_prompt=orchestrator_agent_prompt,
+                tools=orchestrator_tools + agent_wrappers
+            )
+            print(f"✅ Orchestrator agent created\n")
 
-        user_end_time = time.time()
-        user_elapsed = user_end_time - user_start_time
+            last_response_text = ""
+            for step in orchestrator_agent.stream({
+                "messages": [{"role": "user", "content": orchestrator_query}]
+            }):
+                for update in step.values():
+                    for message in update.get("messages", []):
+                        content = getattr(message, "content", None)
+                        if content is None and isinstance(message, dict):
+                            content = message.get("content")
+                        if content:
+                            last_response_text = content
+                        message.pretty_print()
 
-        print(f"\n🏁 Completed user {user} @ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-        print(f"    ⏱️ Execution time for user {user}: {format_duration(user_elapsed)}\n")
+            # Extract ranked items from the final response
+            ranked_items = extract_ranked_items_from_text(last_response_text, output_items)
+            if not ranked_items:
+                print(f"❌ No items parsed for user {user}. Skipping TSV rows.")
+            else:
+                if len(ranked_items) < output_items:
+                    print(f"⚠️ Parsed {len(ranked_items)} items for user {user} (expected {output_items}).")
+                for idx, item_id in enumerate(ranked_items):
+                    rank = output_items - idx
+                    out_f.write(f"{user}\t{item_id}\t{rank}\n")
+
+            user_end_time = time.time()
+            user_elapsed = user_end_time - user_start_time
+
+            print(f"\n🏁 Completed user {user} @ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+            print(f"    ⏱️ Execution time for user {user}: {format_duration(user_elapsed)}\n")
+            out_f.flush()
 
     end_time = time.time()
     elapsed = end_time - start_time
