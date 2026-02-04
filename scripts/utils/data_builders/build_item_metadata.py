@@ -1,4 +1,4 @@
-import pathlib, orjson, spacy, math, re, logging, time, csv, tempfile, argparse
+import pathlib, orjson, spacy, math, re, logging, time, tempfile, argparse
 from tqdm import tqdm
 from sklearn.feature_extraction.text import TfidfVectorizer
 from collections import Counter
@@ -26,19 +26,23 @@ Pipeline (streaming, two-pass):
    - Write the final item card to output JSONL.
 
 Ratings:
-- average_rating and rating_number are computed from pureIDs_5core CSVs,
-  not from the raw metadata JSONL.
+- average_rating and rating_number are computed from train interactions TSV.
 
 Optional:
-- You can restrict processing to items present in a recommendations TSV.
+- You can restrict processing to items present in recommendations files.
 """
 logger = logging.getLogger(__name__)
 
 # ---------------- PATHS ----------------
 # Base paths for raw inputs and processed output files.
 metadata_path = pathlib.Path("data/raw/metadata_5core")
-pure_ids_path = pathlib.Path("data/raw/pureIDS_5core")
-recommendations_file = pathlib.Path("data/recommendations/ItemKNN.tsv")
+train_interactions_file = pathlib.Path("data/recommendations/user_item_ratings_train.tsv")
+recommendations_files = [
+    pathlib.Path("data/recommendations/ItemKNN.tsv"),
+    pathlib.Path("data/recommendations/UserKNN.tsv"),
+    pathlib.Path("data/recommendations/BPRMFBatch.tsv"),
+    pathlib.Path("data/recommendations/MultiVAE.tsv"),
+]
 output_path = pathlib.Path("data/processed")
 output_path.mkdir(parents=True, exist_ok=True)
 output_file = output_path / "item_metadata.jsonl"
@@ -59,7 +63,7 @@ MAX_TEST_ITEMS= 100  # items per category when TEST_MODE is on
 
 # Recommendation-driven filtering (optional).
 # If TEST_MODE is True, the recommendation filter is ignored.
-USE_RECOMMENDATION_ITEMS_ONLY = True  # if True, process only items in recommendations_file
+USE_RECOMMENDATION_ITEMS_ONLY = True  # if True, process only items present in recommendations files
 
 # spaCy pipeline batching/parallelization.
 N_PROCESSES = 3  # spaCy worker processes for nlp.pipe
@@ -77,7 +81,7 @@ MAX_OOV_RATIO = 0.4  # max allowed OOV ratio (if enabled)
 # ---------------- LOAD NLP ----------------
 # Load spaCy model once for noun chunk extraction.
 logger.info("🧠 Loading spaCy model…")
-nlp = spacy.load("en_core_web_md", disable=["ner"])
+nlp = spacy.load("en_core_web_lg", disable=["ner"])
 logger.info("✅ spaCy model loaded!")
 
 # ---------------- STOPWORDS ----------------
@@ -321,14 +325,13 @@ def compute_npmi_for_item(nps, category, np_counter, cat_counter, co_counter, to
             scores[np] = pmi / denom
     return scores
 
-# Load item IDs from a recommendations TSV (user_id, item_id, ...).
-def load_recommendation_items(file_path):
+def load_items_from_recommendations(recommendations_path):
     item_ids = set()
     skipped = 0
-    if not file_path.exists():
-        logger.error("❌ Recommendations file not found: %s", file_path)
+    if not recommendations_path.exists():
+        logger.warning("⚠️ Recommendations file not found: %s", recommendations_path)
         return item_ids
-    with open(file_path, "r", encoding="utf-8") as fin:
+    with open(recommendations_path, "r", encoding="utf-8") as fin:
         for line in fin:
             parts = line.strip().split("\t")
             if len(parts) < 2:
@@ -336,35 +339,35 @@ def load_recommendation_items(file_path):
                 continue
             item_ids.add(parts[1])
     if skipped:
-        logger.warning("⚠️ Skipped %s malformed lines in %s", skipped, file_path)
-    logger.info("📌 Loaded %s unique item IDs from %s", len(item_ids), file_path)
+        logger.warning("⚠️ Skipped %s malformed lines in %s", skipped, recommendations_path)
+    logger.info(
+        "📌 Loaded %s unique item IDs from %s",
+        len(item_ids), recommendations_path
+    )
     return item_ids
 
-# Aggregate average rating and rating count from pure-IDs review files.
-def load_item_ratings(category_files):
+# Aggregate average rating and rating count from train interactions TSV.
+def load_item_ratings(train_path):
     rating_stats = {}
-    for category_file in category_files:
-        csv_name = pathlib.Path(category_file).with_suffix(".csv").name
-        csv_path = pure_ids_path / csv_name
-        if not csv_path.exists():
-            logger.error("❌ Missing pure-ids file: %s", csv_path)
-            continue
-        logger.info("📊 Loading ratings from %s", csv_name)
-        try:
-            with open(csv_path, "r", encoding="utf-8", newline="") as fin:
-                reader = csv.DictReader(fin)
-                for row in reader:
-                    item_id = row.get("parent_asin")
-                    if not item_id:
-                        continue
-                    try:
-                        rating = float(row.get("rating", ""))
-                    except (TypeError, ValueError):
-                        continue
-                    total, count = rating_stats.get(item_id, (0.0, 0))
-                    rating_stats[item_id] = (total + rating, count + 1)
-        except Exception as exc:
-            logger.error("❌ Failed reading ratings from %s: %s", csv_path, exc)
+    if not train_path.exists():
+        logger.error("❌ Missing train interactions file: %s", train_path)
+        return rating_stats
+    logger.info("📊 Loading ratings from train interactions: %s", train_path)
+    try:
+        with open(train_path, "r", encoding="utf-8") as fin:
+            for line in fin:
+                parts = line.strip().split("\t")
+                if len(parts) < 3:
+                    continue
+                item_id = parts[1]
+                try:
+                    rating = float(parts[2])
+                except (TypeError, ValueError):
+                    continue
+                total, count = rating_stats.get(item_id, (0.0, 0))
+                rating_stats[item_id] = (total + rating, count + 1)
+    except Exception as exc:
+        logger.error("❌ Failed reading ratings from %s: %s", train_path, exc)
     return rating_stats
 
 def get_rating_stats(item_id, rating_stats):
@@ -417,7 +420,8 @@ def main():
     global TEST_MODE
     global MAX_TEST_ITEMS
     global USE_RECOMMENDATION_ITEMS_ONLY
-    global recommendations_file
+    global recommendations_files
+    global train_interactions_file
     global N_PROCESSES
     global BATCH_SIZE
 
@@ -429,9 +433,11 @@ def main():
     parser.add_argument("--use-recommendation-items-only", action="store_true",
                         default=USE_RECOMMENDATION_ITEMS_ONLY,
                         help="Process only items present in recommendations TSV.")
-    parser.add_argument("--recommendations-file", type=pathlib.Path,
-                        default=recommendations_file,
-                        help="Path to recommendations TSV (user_id, item_id, ...).")
+    parser.add_argument("--recommendations-file", action="append", default=None,
+                        help="Recommendations TSV(s) (user_id, item_id, ...). Can be passed multiple times.")
+    parser.add_argument("--train-interactions-file", type=pathlib.Path,
+                        default=train_interactions_file,
+                        help="Train interactions TSV (user_id, item_id, rating).")
     parser.add_argument("--n-processes", type=int, default=N_PROCESSES,
                         help="spaCy worker processes for nlp.pipe.")
     parser.add_argument("--batch-size", type=int, default=BATCH_SIZE,
@@ -441,7 +447,9 @@ def main():
     TEST_MODE = bool(args.test_mode)
     MAX_TEST_ITEMS = int(args.max_test_items)
     USE_RECOMMENDATION_ITEMS_ONLY = bool(args.use_recommendation_items_only)
-    recommendations_file = args.recommendations_file
+    if args.recommendations_file:
+        recommendations_files = [pathlib.Path(p) for p in args.recommendations_file]
+    train_interactions_file = args.train_interactions_file
     N_PROCESSES = int(args.n_processes)
     BATCH_SIZE = int(args.batch_size)
 
@@ -449,15 +457,18 @@ def main():
     logger.info("🏗️ Building items metadata with TF-IDF + PMI ranking…")
     start_time = time.perf_counter()
 
-    rating_stats = load_item_ratings(category_files)
+    rating_stats = load_item_ratings(train_interactions_file)
     missing_ratings = 0
     allowed_items = None
     if TEST_MODE:
-        logger.info("🧪 TEST_MODE active: recommendation filter disabled.")
+        logger.info("🧪 TEST_MODE active: item filter disabled.")
     elif USE_RECOMMENDATION_ITEMS_ONLY:
-        allowed_items = load_recommendation_items(recommendations_file)
+        allowed_items = set()
+        for rec_path in recommendations_files:
+            allowed_items |= load_items_from_recommendations(rec_path)
+        logger.info("📦 Total unique items from recommendations (all models): %s", len(allowed_items))
         if not allowed_items:
-            logger.warning("⚠️ Recommendation filter enabled but no item IDs loaded.")
+            logger.warning("⚠️ Item filter enabled but no item IDs loaded.")
 
     unique_items = 0
     seen_items = set()
@@ -467,6 +478,7 @@ def main():
     total_docs = 0
     total_nps = 0
     filtered_out = 0
+    found_items = 0
 
     with tempfile.TemporaryDirectory() as tmpdir:
         temp_path = pathlib.Path(tmpdir) / "items_with_nps.jsonl"
@@ -513,6 +525,8 @@ def main():
                                 continue
                             seen_items.add(asin)
                             unique_items += 1
+                            if allowed_items is not None:
+                                found_items += 1
                             category = meta.get("main_category", "unknown")
                             feats = meta.get("features", [])
                             if isinstance(feats, str):
@@ -542,6 +556,9 @@ def main():
         if allowed_items is not None:
             logger.info("✅ Processed %s items from recommendations.", total_docs)
             logger.info("🚫 Filtered out %s items not in recommendations.", filtered_out)
+            missing_allowed = max(0, len(allowed_items) - found_items)
+            if missing_allowed > 0:
+                logger.warning("❗ Recommended items missing in metadata: %s", missing_allowed)
 
         logger.info("🔢 Ranking TF-IDF…")
         vectorizer = TfidfVectorizer(
