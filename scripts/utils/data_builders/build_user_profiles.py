@@ -28,17 +28,22 @@ Features:
 - Token-aware truncation
 - Deduplicated traits
 - Global merge across categories
+
+Notes:
+- By default, reviews are filtered to (user_id, item_id) pairs present in the train set
+  to avoid leakage. Disable with --no-train-filter if needed.
+- Users are loaded from USERS_FILES by default; passing --users-file overrides the list.
 """
 
 # =========================
 # PATHS
 # =========================
-SAMPLED_USERS_FILE = pathlib.Path("data/processed/user_quartiles_sampled.tsv")
 REVIEWS_PATH = pathlib.Path("data/raw/reviews_5core")
 CATEGORY_PROFILES_DIR = pathlib.Path("data/processed/user_profiles_per_category")
 LLM_OUTPUTS_DIR = pathlib.Path("data/processed/user_preference_traits")
 FINAL_OUTPUT_FILE = pathlib.Path("data/processed/user_profiles.jsonl")
 SORTED_REVIEWS_DIR = pathlib.Path("data/processed/sorted_reviews")
+TRAIN_INTERACTIONS_FILE = pathlib.Path("data/recommendations/user_item_ratings_train.tsv")
 
 CATEGORY_PROFILES_DIR.mkdir(parents=True, exist_ok=True)
 LLM_OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -69,6 +74,12 @@ TEST_MODE = False  # When True, stop after MAX_TEST_REVIEWS per category.
 # The final processed count per category can be < (100 + EXTRA_USERS_PER_CATEGORY)
 # because some users may have no reviews in that category.
 USE_SAMPLED_USERS = True
+USE_TRAIN_FILTER = True  # Filter reviews by (user_id, item_id) present in train.
+USERS_FILES = [
+    pathlib.Path("data/processed/user_quartiles_sampled.tsv"),
+    pathlib.Path("data/processed/users_for_least_popular_items_n100.tsv"),
+    pathlib.Path("data/processed/users_for_least_popular_items_n500.tsv"),
+]
 
 LLM_BACKEND = "ollama"  # "ollama" or "huggingface".
 
@@ -126,6 +137,23 @@ def deduplicate_and_limit(values, max_items):
 def log(msg):
     """Log via tqdm to avoid clobbering progress bars."""
     tqdm.write(msg)
+
+
+def load_train_pairs(path: pathlib.Path):
+    """Load (user_id, item_id) pairs from train TSV to avoid leakage."""
+    if not path.exists():
+        raise FileNotFoundError(f"❌ Train interactions file not found: {path}")
+    pairs = set()
+    with path.open("r", encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) < 2:
+                continue
+            pairs.add((parts[0], parts[1]))
+    return pairs
+
 
 def call_ollama(prompt):
     """Call Ollama chat and return the raw content string."""
@@ -298,7 +326,7 @@ def ensure_sorted_reviews(in_path, out_path, chunk_size, position=0):
 
 
 def load_sampled_users(sampled_users_file):
-    """Load sampled user_ids from a TSV with header (must include user_id)."""
+    """Load user_ids from a TSV with header (must include user_id)."""
     df = pd.read_csv(sampled_users_file, sep="\t")
     if "user_id" not in df.columns:
         raise ValueError("sampled_users_file must include a 'user_id' column")
@@ -505,9 +533,10 @@ def process_user(user_id, reviews, category, rating_sum, rating_count):
     num_reviews = len(reviews)
     full_text, _ = truncate_reviews_to_token_limit(reviews, MAX_ESTIMATED_TOKENS, user_id=user_id)
     if num_reviews == 0:
-        log(f"⚠️ User {user_id} has no usable reviews in {category}")
-
-    liked, disliked, traits = extract_preference_traits(full_text)
+        log(f"⚠️ User {user_id} has no usable reviews in {category}. Skipping LLM.")
+        liked, disliked, traits = [], [], []
+    else:
+        liked, disliked, traits = extract_preference_traits(full_text)
 
     user = {
         "user_id": user_id,
@@ -552,7 +581,7 @@ def process_user(user_id, reviews, category, rating_sum, rating_count):
 # BUILD PROFILES PER CATEGORY
 # =========================
 def _process_single_category(category_file, sampled_users=None, extra_users_per_category=0,
-                             extra_seed=0, position=0):
+                             extra_seed=0, position=0, train_pairs=None):
     """
     Process one category and optionally filter to a target user set.
 
@@ -635,6 +664,10 @@ def _process_single_category(category_file, sampled_users=None, extra_users_per_
                     if allowed_users is not None and uid in allowed_users:
                         allowed_users_seen += 1
                 if keep_current:
+                    parent_asin = safe_get(review, "parent_asin")
+                    if train_pairs is not None:
+                        if not parent_asin or (uid, parent_asin) not in train_pairs:
+                            continue
                     push_recent_review(current_heap, review, MAX_RECENT_REVIEWS)
                     rating = safe_get(review, "rating")
                     if isinstance(rating, (int, float)):
@@ -671,10 +704,22 @@ def build_profiles_per_category():
     log(f"📚 Categories: {len(CATEGORY_FILES)}")
     workers = max(1, min(6, int(CATEGORY_WORKERS)))
     log(f"🧵 Category workers: {workers}")
+    train_pairs = None
+    if USE_TRAIN_FILTER:
+        log(f"📌 Loading train interactions for filtering: {TRAIN_INTERACTIONS_FILE}")
+        train_pairs = load_train_pairs(TRAIN_INTERACTIONS_FILE)
+        log(f"✅ Loaded train pairs: {len(train_pairs):,}")
+    else:
+        log("⚠️ Train filter disabled: using all reviews (possible leakage)")
     sampled_users = None
     if USE_SAMPLED_USERS and not TEST_MODE:
-        sampled_users = load_sampled_users(SAMPLED_USERS_FILE)
-        log(f"🎯 Sampled users loaded: {len(sampled_users)} from {SAMPLED_USERS_FILE}")
+        users_files = USERS_FILES
+        sampled_users = set()
+        for p in users_files:
+            loaded = load_sampled_users(p)
+            sampled_users |= loaded
+            log(f"🎯 Users loaded: {len(loaded)} from {p}")
+        log(f"✅ Union users: {len(sampled_users)}")
     elif USE_SAMPLED_USERS and TEST_MODE:
         log("⚠️ USE_SAMPLED_USERS ignored because TEST_MODE is active")
     if workers == 1:
@@ -685,6 +730,7 @@ def build_profiles_per_category():
             extra_users_per_category=EXTRA_USERS_PER_CATEGORY,
             extra_seed=RANDOM_SEED + idx,
             position=idx,
+            train_pairs=train_pairs,
         )
         return None
 
@@ -697,6 +743,7 @@ def build_profiles_per_category():
                 extra_users_per_category=EXTRA_USERS_PER_CATEGORY,
                 extra_seed=RANDOM_SEED + x[0],
                 position=x[0],
+                train_pairs=train_pairs,
             ),
             tasks,
         ))
@@ -764,13 +811,17 @@ if __name__ == "__main__":
     parser.add_argument("--category-workers", type=int, default=CATEGORY_WORKERS,
                         help="Number of parallel category workers (1-6).")
     parser.add_argument("--use-sampled-users", action="store_true", default=USE_SAMPLED_USERS,
-                        help="Use users from user_quartiles_sampled.tsv (non-test only).")
-    parser.add_argument("--sampled-users-file", type=pathlib.Path, default=SAMPLED_USERS_FILE,
-                        help="TSV file with header including user_id.")
+                        help="Use users from input TSVs (non-test only).")
+    parser.add_argument("--users-file", action="append", default=None,
+                        help="TSV file(s) with header including user_id. Can be passed multiple times.")
     parser.add_argument("--extra-users-per-category", type=int, default=EXTRA_USERS_PER_CATEGORY,
                         help="Extra random users per category (excluded from sampled set).")
     parser.add_argument("--extra-users-seed", type=int, default=RANDOM_SEED,
                         help="Random seed for extra users sampling.")
+    parser.add_argument("--use-train-filter", dest="use_train_filter", action="store_true", default=USE_TRAIN_FILTER,
+                        help="Filter reviews by train interactions (default: enabled).")
+    parser.add_argument("--no-train-filter", dest="use_train_filter", action="store_false",
+                        help="Disable train filter (may cause leakage).")
     args = parser.parse_args()
 
     LLM_BACKEND = args.llm_backend
@@ -781,18 +832,20 @@ if __name__ == "__main__":
         log(f"🧠 LLM model: {OLLAMA_MODEL}")
     CATEGORY_WORKERS = max(1, min(6, int(args.category_workers)))
     USE_SAMPLED_USERS = bool(args.use_sampled_users)
-    SAMPLED_USERS_FILE = args.sampled_users_file
     EXTRA_USERS_PER_CATEGORY = max(0, int(args.extra_users_per_category))
     RANDOM_SEED = int(args.extra_users_seed)
+    USE_TRAIN_FILTER = bool(args.use_train_filter)
+    if args.users_file:
+        USERS_FILES = [pathlib.Path(p) for p in args.users_file]
     log(f"🧵 Category workers: {CATEGORY_WORKERS}")
-    if USE_SAMPLED_USERS and not TEST_MODE:
-        log(f"👥 User filter enabled: {SAMPLED_USERS_FILE}")
+    if (USE_SAMPLED_USERS and not TEST_MODE):
+        log("👥 User filter enabled")
+        for p in USERS_FILES:
+            log(f"🧩 Using users from: {p}")
     else:
         log("👥 User filter disabled: processing all users")
-    if USE_SAMPLED_USERS and not TEST_MODE:
-        log(f"🧩 Using sampled users from: {SAMPLED_USERS_FILE}")
-        if EXTRA_USERS_PER_CATEGORY > 0:
-            log(f"🎲 Extra users per category: {EXTRA_USERS_PER_CATEGORY} (seed={RANDOM_SEED})")
+    if USE_SAMPLED_USERS and not TEST_MODE and EXTRA_USERS_PER_CATEGORY > 0:
+        log(f"🎲 Extra users per category: {EXTRA_USERS_PER_CATEGORY} (seed={RANDOM_SEED})")
 
     category_profiles = None
     if args.mode in ["users", "all"]:
