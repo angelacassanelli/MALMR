@@ -30,7 +30,7 @@ def extract_ranked_items_from_text(text: str, max_items: int):
         return []
 
     # 1) Try to extract from ```json ... ``` blocks
-    code_blocks = re.findall(r"```json\\s*([\\s\\S]*?)```", text, flags=re.IGNORECASE)
+    code_blocks = re.findall(r"```json\s*([\s\S]*?)```", text, flags=re.IGNORECASE)
     for block in code_blocks:
         try:
             data = json.loads(block)
@@ -44,7 +44,7 @@ def extract_ranked_items_from_text(text: str, max_items: int):
             pass
 
     # 2) Try to parse the first JSON-like list in text
-    list_match = re.search(r"\\[[\\s\\S]*\\]", text)
+    list_match = re.search(r"\[[\s\S]*\]", text)
     if list_match:
         list_text = list_match.group(0)
         try:

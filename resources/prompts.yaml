@@ -136,11 +136,11 @@ orchestrator_agent_prompt: |
        - each heuristic name maps to the list of items assigned to that heuristic.
   2. For each heuristic h in HEURISTICS:
        - take heuristic_items = dispatcher_output[h] (key must match the heuristic name exactly);
-       - invoke the corresponding heuristic agent using {"user_id": <user_id>, "items": heuristic_items};
+       - invoke the corresponding heuristic agent using {{"user_id": <user_id>, "items": heuristic_items}};
        - if dispatcher_output[h] is missing or empty, do not invoke the agent.
   3. For each category c in CATEGORIES:
        - take category_items = dispatcher_output[c] (key must match the category name exactly);
-       - invoke the corresponding category agent using {"user_id": <user_id>, "items": category_items};
+       - invoke the corresponding category agent using {{"user_id": <user_id>, "items": category_items}};
        - if dispatcher_output[c] is missing or empty, do not invoke the agent.  
   4. Collect re-ranked lists from all specialist agents and create a dictionary where:
        - keys are the names of the specialist agent wrapper tools that produced each list
