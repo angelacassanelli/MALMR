@@ -59,7 +59,8 @@ def load_hf_remote(model, task, max_new_tokens, temperature):
             repo_id=model,
             task=task,
             max_new_tokens=max_new_tokens,
-            temperature=temperature
+            temperature=temperature,
+            timeout=600
         )
     )
 
