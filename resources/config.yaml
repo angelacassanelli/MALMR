@@ -2,7 +2,7 @@
 
 data:
   recommendations:
-    recommendations_method: "itemknn"   # itemknn | userknn | bprmf | multivae
+    recommendations_method: "userknn"   # itemknn | userknn | bprmf | multivae
     itemknn_path: data/recommendations/ItemKNN.tsv
     userknn_path: "data/recommendations/UserKNN.tsv" 
     bprmf_path: "data/recommendations/BPRMFBatch.tsv" 
