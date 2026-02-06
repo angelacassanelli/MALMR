@@ -10,6 +10,7 @@ INPUT_FILE = Path("data/recommendations/user_item_ratings_train.tsv")
 OUTPUT_DIR = Path("data/processed")
 OUTPUT_FILE = OUTPUT_DIR / "user_quartiles.tsv"
 SAMPLED_OUTPUT_FILE = OUTPUT_DIR / "user_quartiles_sampled.tsv"
+SAMPLED_QUARTILE_OUTPUT_TEMPLATE = OUTPUT_DIR / "user_quartiles_sampled_q{quartile}.tsv"
 # ------------------------------------------------
 
 def main():
@@ -68,6 +69,13 @@ def main():
         sampled_users_df = pd.concat(sampled_rows, ignore_index=True)
         sampled_users_df.to_csv(SAMPLED_OUTPUT_FILE, sep="\t", index=False)
         print(f"💾 Sampled users saved to {SAMPLED_OUTPUT_FILE}")
+
+        # Save one file per quartile for sampled users
+        for quartile in range(1, 5):
+            q_df = sampled_users_df[sampled_users_df["quartile"] == quartile]
+            q_path = Path(str(SAMPLED_QUARTILE_OUTPUT_TEMPLATE).format(quartile=quartile))
+            q_df.to_csv(q_path, sep="\t", index=False)
+            print(f"💾 Sampled quartile {quartile} users saved to {q_path}")
 
 if __name__ == "__main__":
     main()

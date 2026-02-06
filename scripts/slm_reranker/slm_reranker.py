@@ -1,4 +1,4 @@
-import yaml, time, random
+import yaml, time, random, argparse
 from datetime import datetime
 from pathlib import Path
 from agents import create_specialist_agents, create_orchestrator_agent
@@ -7,10 +7,8 @@ from models import load_models
 from tools import dispatcher, merger, retrieve_item_metadata, retrieve_user_profile
 from utils import (
     format_duration,
-    extract_ranked_items_from_text,
+    extract_ranked_items_from_text,    
     extract_items_for_sampled_users,
-    extract_items_for_sampled_users_from_quartiles,
-    extract_items_for_users_from_quartiles_with_sampling,
 )
 
 
@@ -27,23 +25,21 @@ def main():
     This script performs the following steps:
 
     1. Loads configuration and recommendations data from YAML/TSV files.
-    2. Samples a set of users and their input items, with a fixed seed for
-    reproducibility.
+    2. Loads a user list file and extracts up to N input items per user from
+    recommendations.
     3. Loads prompt templates, categories, and heuristics.
     4. Creates specialist agents (category or heuristic) and wraps them as tools.
     5. Creates an orchestrator agent that coordinates the specialists.
     6. Dispatches user items to specialist agents and merges their outputs.
     7. Streams and prints the orchestrator's responses for each user.
     8. Writes per-user ranked items to a TSV file named:
-       MALMR_{recommendation_method}_{user_source}.tsv
+       MALMR_{recommendation_method}_{users_file_stem}.tsv
     9. Measures and prints execution time per user and overall.
 
     Randomness and reproducibility:
 
     - A global seed (from `experimental_setup.seed` in config.yaml, default=42)
-    ensures that user sampling is repeatable.
-    - The seed is updated per user (`seed + hash(user)`) to generate different
-    random items per user, but still reproducible across runs.
+    is set for any downstream randomness.
     - Model generation is deterministic (`temperature=0`) so outputs are consistent.
 
     Execution:
@@ -51,9 +47,38 @@ def main():
     To run the script in background and log output, use:
 
         nohup python3 -u ./scripts/slm_reranker/slm_reranker.py > ./scripts/slm_reranker/output/output_file.log &
+
+    Example with log name matching the TSV output stem:
+
+        METHOD=itemknn
+        USERS_FILE=user_quartiles_sampled_q1.tsv
+        OUT_STEM="MALMR_${METHOD}_$(basename "${USERS_FILE}" .tsv)"
+        nohup python3 -u ./scripts/slm_reranker/slm_reranker.py \
+          --recommendation-method "$METHOD" \
+          --users-file "$USERS_FILE" \
+          > "./log/${OUT_STEM}.log" 2>&1 &
     """
 
     start_time = time.time()
+
+    parser = argparse.ArgumentParser(
+        description="Run SLM reranker.",
+        epilog=(
+            "Example log naming:\n"
+            "  METHOD=itemknn\n" 
+            "  USERS_FILE=user_quartiles_sampled_q1.tsv\n"
+            "  OUT_STEM=\"MALMR_${METHOD}_$(basename \"${USERS_FILE}\" .tsv)\"\n"
+            "  nohup python3 -u ./scripts/slm_reranker/slm_reranker.py "
+            "--recommendation-method \"$METHOD\" --users-file \"$USERS_FILE\" "
+            "> ./log/${OUT_STEM}.log 2>&1 &"
+        ),
+        formatter_class=argparse.RawTextHelpFormatter,
+    )
+    parser.add_argument("--recommendation-method", type=str, required=True,
+                        help="Recommendations method (itemknn|userknn|bprmf|multivae).")
+    parser.add_argument("--users-file", required=True,
+                        help="User file name. Resolved relative to users_path in config.")
+    args = parser.parse_args()
 
     ## Load recommendations
     with open(CONFIG_PATH, "r", encoding="utf-8") as f:
@@ -73,38 +98,27 @@ def main():
         "bprmf": RECOMMENDATIONS.get("bprmf_path"),
         "multivae": RECOMMENDATIONS.get("multivae_path")
     }
-    recommendation_method = RECOMMENDATIONS.get("recommendations_method")
+    recommendation_method = args.recommendation_method
 
     if recommendation_method not in recommendation_method_paths:
         raise ValueError(f"❌ Invalid method '{recommendation_method}'. Use 'itemknn', 'userknn', 'bprmf', or 'multivae'.")
 
     recommendations_path = ROOT_DIR / recommendation_method_paths[recommendation_method]
-    
+
     ## Load experimental setup
     EXPERIMENTAL_SETUP = CONFIG.get("experimental_setup")
     
     OUTPUT_DIR = ROOT_DIR / "data" / "reranked"
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    quartiles_users_path = DATA.get("quartiles_users_path")
-    leastpop_users_path = DATA.get("leastpop_users_path")
-    if not quartiles_users_path or not leastpop_users_path:
-        raise KeyError("❌ Config missing quartiles_users_path or leastpop_users_path")
- 
-    user_source = EXPERIMENTAL_SETUP.get("user_source", "quartiles")
+    users_file_path = DATA.get("users_file_path")
+    if not users_file_path:
+        raise KeyError("❌ Config missing users_file_path")
 
-    if user_source == "quartiles":
-        sampled_users_path = ROOT_DIR / quartiles_users_path
-    elif user_source == "leastpop":
-        sampled_users_path = ROOT_DIR / leastpop_users_path
-    else:
-        raise ValueError("❌ experimental_setup.user_source must be 'quartiles' or 'leastpop'")
+    # Suffix output with the users file name (without extension)
+    user_file_stem = Path(args.users_file).stem
+    OUTPUT_TSV_PATH = OUTPUT_DIR / f"MALMR_{recommendation_method}_{user_file_stem}.tsv"
 
-    OUTPUT_TSV_PATH = OUTPUT_DIR / f"MALMR_{recommendation_method}_{user_source}.tsv"
-    print(f"✅ User source: {user_source} | users file: {sampled_users_path}")
-
-    n_users = EXPERIMENTAL_SETUP.get("n_users", 1)
-    n_users_per_quartile = EXPERIMENTAL_SETUP.get("n_users_per_quartile", 25)
     n_input_items = EXPERIMENTAL_SETUP.get("n_input_items", 20)
 
     output_items = EXPERIMENTAL_SETUP.get("n_output_items")
@@ -114,12 +128,16 @@ def main():
     SEED = EXPERIMENTAL_SETUP.get("seed", 42) 
     random.seed(SEED) 
 
-    # sampled_data = extract_items_for_sampled_users(recommendations_path, n_users=n_users, n_input_items=n_input_items) # use for random users sampling from all recommendations
-    # sampled_data = extract_items_for_users_from_quartiles_with_sampling(recommendations_path, sampled_users_path, n_users_per_quartile=n_users_per_quartile, n_input_items=n_input_items) # use for sampling users per quartiles
-    sampled_data = extract_items_for_sampled_users_from_quartiles(
-        recommendations_path, sampled_users_path, n_input_items=n_input_items
-    ) # use for all (already) sampled users per quartiles/leastpop
-    print(f"✅ Sampled recommendations from {recommendations_path} for users IDs: {list(sampled_data.keys())}")
+    users_base_dir = ROOT_DIR / Path(users_file_path)
+    sampled_data = []
+    u_path = users_base_dir / args.users_file
+    file_data = extract_items_for_sampled_users(
+        recommendations_path,
+        u_path,
+        n_input_items,
+    )
+    sampled_data.extend(list(file_data.items()))
+    print(f"✅ Loaded users from {args.users_file}")
 
 
     ## Load prompts
@@ -170,7 +188,7 @@ def main():
     with open(OUTPUT_TSV_PATH, "w", encoding="utf-8", newline="") as out_f:
         out_f.write("user_id\titem_id\trank\n")
 
-        for i, (user, recommendation_list) in enumerate(sampled_data.items(), start=1):
+        for i, (user, recommendation_list) in enumerate(sampled_data, start=1):
             user_start_time = time.time()
             print(f"\n🚀 #{i} Starting user {user} @ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
 
@@ -198,34 +216,44 @@ def main():
             )
             orchestrator_query = query_template.format(recommendation_list=recommendation_list, user_id=user)
 
-            ## Create orchestrator agent
-            orchestrator_agent = create_orchestrator_agent(
-                model=llm,
-                system_prompt=orchestrator_agent_prompt,
-                tools=orchestrator_tools + agent_wrappers
-            )
-            print(f"✅ Orchestrator agent created\n")
+            # Retry orchestration if the model returns no list or an incomplete list.
+            ranked_items = []
+            max_retries = 3
+            
+            for attempt in range(1, max_retries + 1):
+                ## Create orchestrator agent
+                orchestrator_agent = create_orchestrator_agent(
+                    model=llm,
+                    system_prompt=orchestrator_agent_prompt,
+                    tools=orchestrator_tools + agent_wrappers
+                )
+                print(f"✅ Orchestrator agent created (attempt {attempt}/{max_retries})\n")
 
-            last_response_text = ""
-            for step in orchestrator_agent.stream({
-                "messages": [{"role": "user", "content": orchestrator_query}]
-            }):
-                for update in step.values():
-                    for message in update.get("messages", []):
-                        content = getattr(message, "content", None)
-                        if content is None and isinstance(message, dict):
-                            content = message.get("content")
-                        if content:
-                            last_response_text = content
-                        message.pretty_print()
+                last_response_text = ""
+                for step in orchestrator_agent.stream({
+                    "messages": [{"role": "user", "content": orchestrator_query}]
+                }):
+                    for update in step.values():
+                        for message in update.get("messages", []):
+                            content = getattr(message, "content", None)
+                            if content is None and isinstance(message, dict):
+                                content = message.get("content")
+                            if content:
+                                last_response_text = content
+                            message.pretty_print()
 
-            # Extract ranked items from the final response
-            ranked_items = extract_ranked_items_from_text(last_response_text, output_items)
+                # Extract ranked items from the final response
+                ranked_items = extract_ranked_items_from_text(last_response_text, output_items)
+                # Only accept a complete list; otherwise retry.
+                if ranked_items and len(ranked_items) == output_items:
+                    break
+                print(f"⚠️ Missing or incomplete list for user {user} (attempt {attempt}/{max_retries}). Retrying...")
+
             if not ranked_items:
-                print(f"❌ No items parsed for user {user}. Skipping TSV rows.")
+                print(f"❌ No items parsed for user {user} after {max_retries} attempts. Skipping TSV rows.")
             else:
                 if len(ranked_items) < output_items:
-                    print(f"⚠️ Parsed {len(ranked_items)} items for user {user} (expected {output_items}).")
+                    print(f"⚠️ Parsed only {len(ranked_items)} items for user {user} (expected {output_items}).")
                 for idx, item_id in enumerate(ranked_items):
                     rank = output_items - idx
                     out_f.write(f"{user}\t{item_id}\t{rank}\n")
