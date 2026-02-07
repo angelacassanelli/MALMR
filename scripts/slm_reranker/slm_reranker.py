@@ -1,4 +1,6 @@
 import yaml, time, random, argparse
+from requests.exceptions import ReadTimeout, ConnectionError, SSLError, ChunkedEncodingError
+from huggingface_hub.utils import HfHubHTTPError
 from datetime import datetime
 from pathlib import Path
 from agents import create_specialist_agents, create_orchestrator_agent
@@ -31,7 +33,9 @@ def main():
     4. Creates specialist agents (category or heuristic) and wraps them as tools.
     5. Creates an orchestrator agent that coordinates the specialists.
     6. Dispatches user items to specialist agents and merges their outputs.
-    7. Streams and prints the orchestrator's responses for each user.
+    7. Streams and prints the orchestrator's responses for each user, with:
+       - request retries on network/server errors, and
+       - response retries if the final list is missing or incomplete.
     8. Writes per-user ranked items to a TSV file named:
        MALMR_{recommendation_method}_{users_file_stem}.tsv
     9. Measures and prints execution time per user and overall.
@@ -218,39 +222,69 @@ def main():
 
             # Retry orchestration if the model returns no list or an incomplete list.
             ranked_items = []
-            max_retries = 3
-            
-            for attempt in range(1, max_retries + 1):
-                ## Create orchestrator agent
-                orchestrator_agent = create_orchestrator_agent(
-                    model=llm,
-                    system_prompt=orchestrator_agent_prompt,
-                    tools=orchestrator_tools + agent_wrappers
-                )
-                print(f"✅ Orchestrator agent created (attempt {attempt}/{max_retries})\n")
+            max_response_retries = 3
 
+            # Retry the underlying request on network/server errors with backoff.
+            max_request_retries = 5
+            base_backoff_s = 15
+
+            for attempt in range(1, max_response_retries + 1):
                 last_response_text = ""
-                for step in orchestrator_agent.stream({
-                    "messages": [{"role": "user", "content": orchestrator_query}]
-                }):
-                    for update in step.values():
-                        for message in update.get("messages", []):
-                            content = getattr(message, "content", None)
-                            if content is None and isinstance(message, dict):
-                                content = message.get("content")
-                            if content:
-                                last_response_text = content
-                            message.pretty_print()
+                backoff_s = base_backoff_s
+                for request_attempt in range(1, max_request_retries + 1):
+                    ## Create orchestrator agent (recreated on each network retry)
+                    orchestrator_agent = create_orchestrator_agent(
+                        model=llm,
+                        system_prompt=orchestrator_agent_prompt,
+                        tools=orchestrator_tools + agent_wrappers
+                    )
+                    print(
+                        f"✅ Orchestrator agent created (attempt {attempt}/{max_response_retries}, "
+                        f"request {request_attempt}/{max_request_retries})\n"
+                    )
+                    try:
+                        for step in orchestrator_agent.stream({
+                            "messages": [{"role": "user", "content": orchestrator_query}]
+                        }):
+                            for update in step.values():
+                                for message in update.get("messages", []):
+                                    content = getattr(message, "content", None)
+                                    if content is None and isinstance(message, dict):
+                                        content = message.get("content")
+                                    if content:
+                                        last_response_text = content
+                                    message.pretty_print()
+                        break
+                    except (ReadTimeout, TimeoutError, ConnectionError, SSLError, ChunkedEncodingError, HfHubHTTPError) as e:
+                        status = getattr(e, "response", None)
+                        status_code = getattr(status, "status_code", None)
+                        is_server_error = status_code is not None and 500 <= status_code < 600
+                        is_timeout = isinstance(e, (ReadTimeout, TimeoutError))
+                        is_network = isinstance(e, (ConnectionError, SSLError, ChunkedEncodingError))
+                        if not is_timeout and not is_server_error and not is_network:
+                            raise
+                        if request_attempt >= max_request_retries:
+                            print(
+                                f"❌ Request error for user {user} after {max_request_retries} attempts: "
+                                f"{type(e).__name__}: {e}"
+                            )
+                            raise
+                        print(
+                            f"⚠️ Request error for user {user} (attempt {request_attempt}/{max_request_retries}): "
+                            f"{type(e).__name__}. Retrying in {backoff_s}s..."
+                        )
+                        time.sleep(backoff_s)
+                        backoff_s *= 2
 
                 # Extract ranked items from the final response
                 ranked_items = extract_ranked_items_from_text(last_response_text, output_items)
                 # Only accept a complete list; otherwise retry.
                 if ranked_items and len(ranked_items) == output_items:
                     break
-                print(f"⚠️ Missing or incomplete list for user {user} (attempt {attempt}/{max_retries}). Retrying...")
+                print(f"⚠️ Missing or incomplete list for user {user} (attempt {attempt}/{max_response_retries}). Retrying...")
 
             if not ranked_items:
-                print(f"❌ No items parsed for user {user} after {max_retries} attempts. Skipping TSV rows.")
+                print(f"❌ No items parsed for user {user} after {max_response_retries} attempts. Skipping TSV rows.")
             else:
                 if len(ranked_items) < output_items:
                     print(f"⚠️ Parsed only {len(ranked_items)} items for user {user} (expected {output_items}).")
