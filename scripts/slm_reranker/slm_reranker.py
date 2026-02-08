@@ -222,11 +222,11 @@ def main():
 
             # Retry orchestration if the model returns no list or an incomplete list.
             ranked_items = []
-            max_response_retries = 3
+            max_response_retries = 10
 
             # Retry the underlying request on network/server errors with backoff.
-            max_request_retries = 5
-            base_backoff_s = 15
+            max_request_retries = 10
+            base_backoff_s = 30
 
             for attempt in range(1, max_response_retries + 1):
                 last_response_text = ""

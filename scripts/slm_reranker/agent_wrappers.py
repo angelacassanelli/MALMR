@@ -28,8 +28,8 @@ def create_agent_wrappers(specialist_agents: dict) -> list:
                 elif isinstance(request, dict):
                     request = json.dumps(request, ensure_ascii=False)
 
-                max_request_retries = 5
-                base_backoff_s = 15
+                max_request_retries = 10
+                base_backoff_s = 30
                 backoff_s = base_backoff_s
 
                 for request_attempt in range(1, max_request_retries + 1):
