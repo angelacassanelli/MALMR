@@ -1,4 +1,7 @@
 import json
+import time
+from requests.exceptions import ReadTimeout, ConnectionError, SSLError, ChunkedEncodingError
+from huggingface_hub.utils import HfHubHTTPError
 from langchain.tools import tool
 
 def create_agent_wrappers(specialist_agents: dict) -> list:
@@ -25,14 +28,33 @@ def create_agent_wrappers(specialist_agents: dict) -> list:
                 elif isinstance(request, dict):
                     request = json.dumps(request, ensure_ascii=False)
 
-                try:
-                    print(f"🤖 Invoking {agent_name} with request: {request}")
-                    result = agent.invoke({
-                        "messages": [{"role": "user", "content": request}]
-                    })
-                    return result["messages"][-1].text
-                except Exception as e:
-                    return f"\n❌ Error invoking {agent_name}: {e}"
+                max_request_retries = 5
+                base_backoff_s = 15
+                backoff_s = base_backoff_s
+
+                for request_attempt in range(1, max_request_retries + 1):
+                    try:
+                        print(f"🤖 Invoking {agent_name} with request: {request}")
+                        result = agent.invoke({
+                            "messages": [{"role": "user", "content": request}]
+                        })
+                        return result["messages"][-1].text
+                    except (ReadTimeout, TimeoutError, ConnectionError, SSLError, ChunkedEncodingError, HfHubHTTPError) as e:
+                        status = getattr(e, "response", None)
+                        status_code = getattr(status, "status_code", None)
+                        is_server_error = status_code is not None and 500 <= status_code < 600
+                        is_timeout = isinstance(e, (ReadTimeout, TimeoutError))
+                        is_network = isinstance(e, (ConnectionError, SSLError, ChunkedEncodingError))
+                        if not is_timeout and not is_server_error and not is_network:
+                            return f"\n❌ Error invoking {agent_name}: {e}"
+                        if request_attempt >= max_request_retries:
+                            return f"\n❌ Request error invoking {agent_name} after {max_request_retries} attempts: {type(e).__name__}: {e}"
+                        print(
+                            f"⚠️ Request error invoking {agent_name} (attempt {request_attempt}/{max_request_retries}): "
+                            f"{type(e).__name__}. Retrying in {backoff_s}s..."
+                        )
+                        time.sleep(backoff_s)
+                        backoff_s *= 2
 
             return _tool
 
