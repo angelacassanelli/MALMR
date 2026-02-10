@@ -100,11 +100,22 @@ def main():
 
     rows.sort(key=lambda r: (-r[2], r[0], r[1]))
 
+    # Deduplicate users after selection: keep the first occurrence per user
+    # (highest item_count due to sort order).
+    deduped_rows = []
+    seen_users = set()
+    for row in rows:
+        user_id = row[0]
+        if user_id in seen_users:
+            continue
+        seen_users.add(user_id)
+        deduped_rows.append(row)
+
     with output_path.open("w", encoding="utf-8", newline="") as out_f:
         writer = csv.writer(out_f, delimiter="\t")
         writer.writerow(["user_id", "item_id", "item_count"])
-        writer.writerows(rows)
-        rows_written = len(rows)
+        writer.writerows(deduped_rows)
+        rows_written = len(deduped_rows)
 
     print(f"✅ Done. Rows written: {rows_written:,}")
 
