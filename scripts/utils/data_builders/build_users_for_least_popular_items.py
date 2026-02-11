@@ -14,6 +14,7 @@ from heapq import nsmallest
 from pathlib import Path
 
 OUTPUT_PATH_PREFIX = "data/processed/users_for_least_popular_items_n"
+LEAST_ITEMS_PATH_PREFIX = "data/processed/least_popular_items_"
 ITEM_COUNT_MAPPING = Path("data/processed/item_count_mapping.json")
 USER_ITEM_RATINGS_TEST = Path("data/recommendations/user_item_ratings_test.tsv")
 
@@ -82,7 +83,9 @@ def main():
     print(f"📄 User item ratings (test): {USER_ITEM_RATINGS_TEST}")
     print(f"🔢 N least popular items: {args.n}")
     output_path = Path(f"{OUTPUT_PATH_PREFIX}{args.n}.tsv")
+    least_items_path = Path(f"{LEAST_ITEMS_PATH_PREFIX}{args.n}.tsv")
     print(f"💾 Output: {output_path}")
+    print(f"💾 Least popular items: {least_items_path}")
 
     item_counts = load_item_counts(args.item_count_mapping)
     print(f"✅ Loaded item counts: {len(item_counts):,} items")
@@ -92,6 +95,12 @@ def main():
     print(f"✅ Selected least popular items: {len(least_items):,}")
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    with least_items_path.open("w", encoding="utf-8", newline="") as out_f:
+        writer = csv.writer(out_f, delimiter="\t")
+        writer.writerow(["item_id", "item_count"])
+        for item_id, count in least_items.items():
+            writer.writerow([item_id, count])
 
     rows = []
     for user_id, item_id in iter_user_item_ratings(USER_ITEM_RATINGS_TEST):
