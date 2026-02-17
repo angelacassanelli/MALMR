@@ -34,11 +34,11 @@ def extract_ranked_items_from_text(text: str, max_items: int):
         try:
             data = json.loads(block)
             if isinstance(data, list):
-                return [str(x) for x in data][:max_items]
+                return [str(x).strip() for x in data][:max_items]
             if isinstance(data, dict):
                 for key in ["items", "ranking", "ranked_items", "list"]:
                     if key in data and isinstance(data[key], list):
-                        return [str(x) for x in data[key]][:max_items]
+                        return [str(x).strip() for x in data[key]][:max_items]
         except Exception:
             pass
 
@@ -49,7 +49,7 @@ def extract_ranked_items_from_text(text: str, max_items: int):
         try:
             data = json.loads(list_text)
             if isinstance(data, list):
-                return [str(x) for x in data][:max_items]
+                return [str(x).strip() for x in data][:max_items]
         except Exception:
             pass
 
@@ -58,6 +58,7 @@ def extract_ranked_items_from_text(text: str, max_items: int):
     seen = set()
     ordered = []
     for it in items:
+        it = it.strip()
         if it not in seen:
             seen.add(it)
             ordered.append(it)

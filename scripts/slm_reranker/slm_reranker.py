@@ -295,9 +295,7 @@ def main():
 
                 # Extract ranked items from the final response
                 ranked_items = extract_ranked_items_from_text(last_response_text, output_items)
-                is_valid, invalid_reasons = validate_ranked_items(
-                    recommendation_list, ranked_items, output_items
-                )
+                is_valid, invalid_reasons = validate_ranked_items(recommendation_list, ranked_items, output_items)
                 if is_valid:
                     break
                 print(
