@@ -144,6 +144,9 @@ def validate_ranked_items(expected_items, ranked, expected_len):
     Returns:
         (bool, list[str]): (is_valid, reasons)
     """
+    # expected_items may be a comma-separated string or a list
+    if isinstance(expected_items, str):
+        expected_items = [it.strip() for it in expected_items.split(",") if it.strip()]
     reasons = []
     if not ranked:
         reasons.append("no ranked items parsed")
@@ -152,6 +155,9 @@ def validate_ranked_items(expected_items, ranked, expected_len):
         reasons.append(f"ranked list length != {expected_len}")
     if len(set(ranked)) != len(ranked):
         reasons.append("duplicate item IDs in ranked list")
-    if not set(ranked).issubset(set(expected_items)):
-        reasons.append("ranked list contains items not in input list")
+    expected_set = set(expected_items)
+    ranked_set = set(ranked)
+    if not ranked_set.issubset(expected_set):
+        extra = sorted(ranked_set - expected_set)
+        reasons.append(f"ranked list contains items not in input list: {extra}")
     return (len(reasons) == 0), reasons
