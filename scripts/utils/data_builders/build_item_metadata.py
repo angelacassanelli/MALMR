@@ -26,7 +26,8 @@ Pipeline (streaming, two-pass):
    - Write the final item card to output JSONL.
 
 Ratings:
-- average_rating and rating_number are computed from train interactions TSV.
+- rating_number is computed from train interactions TSV.
+- average_rating is not included in the output.
 
 Optional:
 - You can restrict processing to items present in recommendations files.
@@ -408,7 +409,7 @@ def build_item_card(meta, combined_nps, rating_stats):
             "attributes": meta.get("details", {}),
         },
         "quality": {
-            "average_rating": avg_rating,
+            # "average_rating": avg_rating,
             "rating_number": rating_count,
         },
         "item_descriptors": combined_nps[:MAX_NOUNPHRASES]

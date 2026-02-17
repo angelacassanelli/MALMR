@@ -120,3 +120,37 @@ def extract_items_for_sampled_users(recommendations_file, sampled_users_file, n_
         sampled_data[user] = ", ".join(items_for_user)
 
     return sampled_data
+
+
+def extract_tool_calls(message):
+    """
+    Extract tool call payloads from a message, handling different message shapes.
+    Returns a list of tool call dicts (or empty list if none).
+    """
+    if isinstance(message, dict):
+        tool_calls = message.get("tool_calls") or message.get("additional_kwargs", {}).get("tool_calls")
+        return tool_calls or []
+    tool_calls = getattr(message, "tool_calls", None)
+    if tool_calls:
+        return tool_calls
+    return getattr(message, "additional_kwargs", {}).get("tool_calls", []) or []
+
+
+def validate_ranked_items(expected_items, ranked, expected_len):
+    """
+    Validate that ranked items are a strict permutation of expected_items.
+
+    Returns:
+        (bool, list[str]): (is_valid, reasons)
+    """
+    reasons = []
+    if not ranked:
+        reasons.append("no ranked items parsed")
+        return False, reasons
+    if len(ranked) != expected_len:
+        reasons.append(f"ranked list length != {expected_len}")
+    if len(set(ranked)) != len(ranked):
+        reasons.append("duplicate item IDs in ranked list")
+    if not set(ranked).issubset(set(expected_items)):
+        reasons.append("ranked list contains items not in input list")
+    return (len(reasons) == 0), reasons

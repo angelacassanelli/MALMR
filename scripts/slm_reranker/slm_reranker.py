@@ -6,18 +6,25 @@ from pathlib import Path
 from agents import create_specialist_agents, create_orchestrator_agent
 from agent_wrappers import create_agent_wrappers
 from models import load_models
-from tools import dispatcher, merger, retrieve_item_metadata, retrieve_user_profile
+from tools import (
+    dispatcher,
+    merger,
+    retrieve_item_metadata_for_category,
+    retrieve_item_metadata_for_heuristic,
+    retrieve_user_profile,
+)
 from utils import (
     format_duration,
     extract_ranked_items_from_text,    
     extract_items_for_sampled_users,
+    validate_ranked_items,
 )
 
 
 WORKING_DIR = Path(__file__).resolve().parent  # slm_reranker
 ROOT_DIR = WORKING_DIR.parent.parent           # SLMRERANKER
-CONFIG_PATH = ROOT_DIR / "resources" / "config.yaml"
-PROMPTS_PATH = ROOT_DIR / "resources" / "prompts.yaml"
+RESOURCES_PATH = ROOT_DIR / "resources"
+CONFIG_PATH = RESOURCES_PATH / "config.yaml"
 
 
 def main():
@@ -35,10 +42,14 @@ def main():
     6. Dispatches user items to specialist agents and merges their outputs.
     7. Streams and prints the orchestrator's responses for each user, with:
        - request retries on network/server errors, and
-       - response retries if the final list is missing or incomplete.
+       - response retries if the final list is missing, invalid, or incomplete.
     8. Writes per-user ranked items to a TSV file named:
-       MALMR_{recommendation_method}_{users_file_stem}.tsv
+       MALMR_{recommendation_method}_{users_file_stem}_{prompts_file_stem}.tsv
     9. Measures and prints execution time per user and overall.
+
+    Output validation and fallback:
+    - The final list must be a permutation of the input list (no missing/new IDs, no duplicates).
+    - After 10 failed attempts, the input list is written as a fallback.
 
     Randomness and reproducibility:
 
@@ -56,10 +67,12 @@ def main():
 
         METHOD=itemknn
         USERS_FILE=user_quartiles_sampled_q1.tsv
-        OUT_STEM="MALMR_${METHOD}_$(basename "${USERS_FILE}" .tsv)"
+        PROMPTS_FILE=prompts_v2.yaml
+        OUT_STEM="MALMR_${METHOD}_$(basename "${USERS_FILE}" .tsv)_$(basename "${PROMPTS_FILE}" .yaml)"
         nohup python3 -u ./scripts/slm_reranker/slm_reranker.py \
           --recommendation-method "$METHOD" \
           --users-file "$USERS_FILE" \
+          --prompts-file "$PROMPTS_FILE" \
           > "./log/${OUT_STEM}.log" 2>&1 &
     """
 
@@ -82,6 +95,8 @@ def main():
                         help="Recommendations method (itemknn|userknn|bprmf|multivae).")
     parser.add_argument("--users-file", required=True,
                         help="User file name. Resolved relative to users_path in config.")
+    parser.add_argument("--prompts-file", required=True,
+                        help="Prompts file name in resources/ (e.g., prompts_v1.yaml, prompts_v2.yaml).")
     args = parser.parse_args()
 
     ## Load recommendations
@@ -119,9 +134,10 @@ def main():
     if not users_file_path:
         raise KeyError("❌ Config missing users_file_path")
 
-    # Suffix output with the users file name (without extension)
+    # Suffix output with users file stem and prompts file stem
     user_file_stem = Path(args.users_file).stem
-    OUTPUT_TSV_PATH = OUTPUT_DIR / f"MALMR_{recommendation_method}_{user_file_stem}.tsv"
+    prompts_file_stem = Path(args.prompts_file).stem
+    OUTPUT_TSV_PATH = OUTPUT_DIR / f"MALMR_{recommendation_method}_{user_file_stem}_{prompts_file_stem}.tsv"
 
     n_input_items = EXPERIMENTAL_SETUP.get("n_input_items", 20)
 
@@ -145,9 +161,10 @@ def main():
 
 
     ## Load prompts
-    with open(PROMPTS_PATH, "r") as f:
+    prompts_path = RESOURCES_PATH / args.prompts_file
+    with open(prompts_path, "r") as f:
         prompts = yaml.safe_load(f)
-    print(f"✅ Prompts loaded from {PROMPTS_PATH}")
+    print(f"✅ Prompts loaded from {prompts_path}")
 
     category_agent_prompt_template = prompts["category_agent_prompt_template"]
     if not category_agent_prompt_template:
@@ -183,8 +200,8 @@ def main():
     }
 
     tool_map = {
-        "category": [retrieve_item_metadata, retrieve_user_profile],
-        "heuristic": [retrieve_item_metadata, retrieve_user_profile]
+        "category": [retrieve_item_metadata_for_category, retrieve_user_profile],
+        "heuristic": [retrieve_item_metadata_for_heuristic, retrieve_user_profile],
     }
 
     orchestrator_tools = [dispatcher, merger]
@@ -278,19 +295,28 @@ def main():
 
                 # Extract ranked items from the final response
                 ranked_items = extract_ranked_items_from_text(last_response_text, output_items)
-                # Only accept a complete list; otherwise retry.
-                if ranked_items and len(ranked_items) == output_items:
+                is_valid, invalid_reasons = validate_ranked_items(
+                    recommendation_list, ranked_items, output_items
+                )
+                if is_valid:
                     break
-                print(f"⚠️ Missing or incomplete list for user {user} (attempt {attempt}/{max_response_retries}). Retrying...")
+                print(
+                    f"⚠️ Invalid output for user {user} (attempt {attempt}/{max_response_retries}): "
+                    f"{'; '.join(invalid_reasons)}. Retrying..."
+                )
 
             if not ranked_items:
-                print(f"❌ No items parsed for user {user} after {max_response_retries} attempts. Skipping TSV rows.")
-            else:
-                if len(ranked_items) < output_items:
-                    print(f"⚠️ Parsed only {len(ranked_items)} items for user {user} (expected {output_items}).")
-                for idx, item_id in enumerate(ranked_items):
-                    rank = output_items - idx
-                    out_f.write(f"{user}\t{item_id}\t{rank}\n")
+                print(f"❌ No valid output for user {user} after {max_response_retries} attempts.")
+                print(f"🛟 Falling back to input list for user {user}.")
+                ranked_items = recommendation_list[:output_items]
+            if len(ranked_items) < output_items:
+                print(
+                    f"⚠️ Output list has only {len(ranked_items)} items for user {user} "
+                    f"(expected {output_items})."
+                )
+            for idx, item_id in enumerate(ranked_items):
+                rank = output_items - idx
+                out_f.write(f"{user}\t{item_id}\t{rank}\n")
 
             user_end_time = time.time()
             user_elapsed = user_end_time - user_start_time

@@ -62,12 +62,13 @@ def dispatcher(user_id: str, recommendation_list: list[str]) -> dict:
     - Optionally adds up to `n_random_items` additional items randomly sampled from 
         other categories **within the same user's list** for contextual comparison.
     3. Prepares a heuristic-specific list for each heuristic agent:
-    - Selects the bottom-N items by global occurrence count (least popular) from the user's list.
-    ...
+    - Selects all the items from the user's list.
+    - "fairness" receives the full recommendation_list (no filtering).
     Returns:
         dict: A dictionary with:
             - Each category key mapping to the list of items assigned to that category.
             - Each heuristic key (e.g., "fairness") mapping to the corresponding heuristic item list.
+              For fairness, this is the full recommendation_list.
     """
 
     print("\n🔧 Invoking dispatcher tool...")
@@ -127,7 +128,8 @@ def dispatcher(user_id: str, recommendation_list: list[str]) -> dict:
     for item in least_popular_items:
         print(f"    🔸 item {item} (global count: {ITEM_COUNT_MAPPING.get(item, 0)})")
 
-    result["fairness"] = least_popular_items
+    # result["fairness"] = least_popular_items
+    result["fairness"] = recommendation_list
     
     return result
 
@@ -175,69 +177,6 @@ def merger(recommendation_list: list[str], partial_lists: dict[str, list[str]]) 
 ## Specialist agents' tools 
 
 @tool
-def retrieve_item_metadata(item_ids: list[str]):
-    """
-    Retrieve structured metadata for multiple items from a JSONL item store.
-
-    This tool takes a list of item IDs and returns the corresponding metadata
-    for each item. If an item ID is not found in the store, the tool indicates
-    that the metadata is missing.
-
-    The store is in JSONL format, so the file is read line by line to avoid
-    loading the entire file into memory.
-
-    Args:
-        item_ids (list[str]): A list of item IDs to retrieve metadata for.
-
-    Returns:
-        dict: A dictionary with a single key "items", containing a list of results.
-              Each result is a dictionary with the following keys:
-                  - "item_id" (str): The ID of the item.
-                  - "found" (bool): True if metadata exists for the item, False otherwise.
-                  - "metadata" (dict or None): The item's metadata if found, None if not.
-
-    Example:
-        >>> retrieve_item_metadata(["B0BQ7PNXSM", "B0ABC12345"])
-        {
-            "items": [
-                {
-                    "item_id": "B0BQ7PNXSM",
-                    "found": True,
-                    "metadata": { ... full metadata ... }
-                },
-                {
-                    "item_id": "B0ABC12345",
-                    "found": False,
-                    "metadata": None
-                }
-            ]
-        }
-    """
-    print("\n🔧 Invoking retrieve_item_metadata tool...")
-
-    results = {item_id: {"item_id": item_id, "found": False, "metadata": None} for item_id in item_ids}
-    needed_ids = set(item_ids) 
-
-    with open(METADATA_PATH, "r", encoding="utf-8") as f:
-        for line in f:
-            try:
-                item = json.loads(line.strip())
-                parent_asin = item.get("item_id")
-                if parent_asin in needed_ids:
-                    results[parent_asin]["found"] = True
-                    results[parent_asin]["metadata"] = item
-                    needed_ids.remove(parent_asin)
-                    if not needed_ids:
-                        break
-            except json.JSONDecodeError:
-                continue
-
-    final_results = list(results.values())
-    print(f"✅ Retrieved metadata for {len(item_ids) - len(needed_ids)} items.")
-    return {"items": final_results}
-
-
-@tool
 def retrieve_user_profile(user_id: str):
     """
     Retrieve a user profile from the JSONL user_profiles file.
@@ -280,3 +219,86 @@ def retrieve_user_profile(user_id: str):
         print(f"⚠️ User profile NOT found for user_id: {user_id}")
 
     return result
+
+
+@tool
+def retrieve_item_metadata_for_category(item_ids: list[str]):
+    """Retrieve item metadata for category agents (drops rating_number; average_rating not included)."""
+    return _retrieve_item_metadata(item_ids, drop_count=True)
+
+
+@tool
+def retrieve_item_metadata_for_heuristic(item_ids: list[str]):
+    """Retrieve item metadata for heuristic agents (average_rating not included)."""
+    return _retrieve_item_metadata(item_ids)
+
+
+def _retrieve_item_metadata(item_ids: list[str], *, drop_count: bool=False):
+    """
+    Retrieve structured metadata for multiple items from a JSONL item store.
+
+    This tool takes a list of item IDs and returns the corresponding metadata
+    for each item. If an item ID is not found in the store, the tool indicates
+    that the metadata is missing.
+
+    The store is in JSONL format, so the file is read line by line to avoid
+    loading the entire file into memory.
+
+    Rating fields:
+    - average_rating is not present in the metadata file.
+    - rating_number can be removed (drop_count=True).
+
+    Args:
+        item_ids (list[str]): A list of item IDs to retrieve metadata for.
+
+    Returns:
+        dict: A dictionary with a single key "items", containing a list of results.
+              Each result is a dictionary with the following keys:
+                  - "item_id" (str): The ID of the item.
+                  - "found" (bool): True if metadata exists for the item, False otherwise.
+                  - "metadata" (dict or None): The item's metadata if found, None if not.
+
+    Example:
+        >>> retrieve_item_metadata(["B0BQ7PNXSM", "B0ABC12345"])
+        {
+            "items": [
+                {
+                    "item_id": "B0BQ7PNXSM",
+                    "found": True,
+                    "metadata": { ... full metadata ... }
+                },
+                {
+                    "item_id": "B0ABC12345",
+                    "found": False,
+                    "metadata": None
+                }
+            ]
+        }
+    """
+    print("\n🔧 Invoking retrieve_item_metadata tool...")
+
+    results = {item_id: {"item_id": item_id, "found": False, "metadata": None} for item_id in item_ids}
+    needed_ids = set(item_ids) 
+
+    with open(METADATA_PATH, "r", encoding="utf-8") as f:
+        for line in f:
+            try:
+                item = json.loads(line.strip())
+                parent_asin = item.get("item_id")
+                if parent_asin in needed_ids:
+                    results[parent_asin]["found"] = True
+                    # Remove rating fields from quality if present
+                    quality = item.get("quality")
+                    if isinstance(quality, dict):
+                        if drop_count:
+                            quality.pop("rating_number", None)
+                    results[parent_asin]["metadata"] = item
+                    needed_ids.remove(parent_asin)
+                    if not needed_ids:
+                        break
+            except json.JSONDecodeError:
+                continue
+
+    final_results = list(results.values())
+    print(f"✅ Retrieved metadata for {len(item_ids) - len(needed_ids)} items.")
+    return {"items": final_results}

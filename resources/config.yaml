@@ -11,7 +11,7 @@ data:
   item_count_mapping_path: "data/processed/item_count_mapping.json"
   item_category_mapping_path: "data/processed/item_category_mapping.json"
   item_metadata_path: "data/processed/item_metadata.jsonl"
-  user_profiles_path: "data/processed/user_profiles.jsonl"
+  user_profiles_path: "data/processed/user_profiles_enriched.jsonl"
 
 models:
   backend: "huggingface_remote"  # ollama | huggingface_remote | huggingface_local
