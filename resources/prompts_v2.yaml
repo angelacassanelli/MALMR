@@ -26,7 +26,7 @@ category_agent_prompt_template: |
   USER PROFILE FIELDS (schema):
   - long_term_preferences.categories: historical average rating + number of ratings per category.
   - preference_traits: per-category preference statements (text).
-  - recent_interactions: list of {item_id, rating, timestamp, item_category, item_title} 
+  - recent_interactions: list of {{item_id, rating, timestamp, item_category, item_title}}
     most recent interactions ordered by descending timestamp.
 
   ITEM METADATA FIELDS (schema):
