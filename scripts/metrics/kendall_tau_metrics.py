@@ -10,10 +10,13 @@ Scenarios:
 Outputs:
   - data/metrics/kendall_tau_<method>.tsv (per-user)
   - data/metrics/kendall_tau_<method>_summary.tsv (summary per comparison)
+  - data/metrics/kendall_tau_<method>_<prompt>.tsv (per-user)
+  - data/metrics/kendall_tau_<method>_<prompt>_summary.tsv (summary per comparison)
 """
 
 from __future__ import annotations
 
+import argparse
 import csv
 from pathlib import Path
 from statistics import mean, median
@@ -25,6 +28,8 @@ DATA_BASELINES = Path("data/reranking_baselines")
 DATA_METRICS = Path("data/metrics")
 
 TOP_N = 20
+PROMPT_VARIANTS = ["prompts_v1", "prompts_v2"]
+DEFAULT_METHODS = ["itemknn", "userknn", "bprmfbatch", "multivae"]
 
 METHOD_FILES = {
     "itemknn": DATA_RECOMMENDATIONS / "ItemKNN.tsv",
@@ -159,67 +164,89 @@ def write_summary(summary_path: Path, rows: List[Tuple[str, str, int, int, int, 
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Compute Kendall's tau for selected methods/prompts.")
+    parser.add_argument(
+        "--methods",
+        nargs="+",
+        choices=DEFAULT_METHODS,
+        required=True,
+        help="Methods to evaluate (e.g. itemknn userknn).",
+    )
+    parser.add_argument(
+        "--prompts",
+        nargs="+",
+        choices=PROMPT_VARIANTS,
+        default=None,
+        help="Optional prompt variants (prompts_v1 and/or prompts_v2). If omitted, use files without prompt suffix.",
+    )
+    args = parser.parse_args()
+
     DATA_METRICS.mkdir(parents=True, exist_ok=True)
 
-    for method, rec_path in METHOD_FILES.items():
+    for method in args.methods:
+        rec_path = METHOD_FILES[method]
         if not rec_path.exists():
             print(f"⚠️ Missing recommendations file for {method}: {rec_path}")
             continue
 
-        out_path = DATA_METRICS / f"kendall_tau_{method}.tsv"
-        summary_path = DATA_METRICS / f"kendall_tau_{method}_summary.tsv"
-        summary_rows = []
+        prompt_values: list[str | None] = args.prompts if args.prompts else [None]
+        for prompt in prompt_values:
+            prompt_suffix = f"_{prompt}" if prompt else ""
+            out_path = DATA_METRICS / f"kendall_tau_{method}{prompt_suffix}.tsv"
+            summary_path = DATA_METRICS / f"kendall_tau_{method}{prompt_suffix}_summary.tsv"
+            summary_rows = []
 
-        with out_path.open("w", encoding="utf-8", newline="") as out_f:
-            writer = csv.writer(out_f, delimiter="\t")
-            writer.writerow(["scenario", "user_id", "comparison", "tau", "n_items"])
+            with out_path.open("w", encoding="utf-8", newline="") as out_f:
+                writer = csv.writer(out_f, delimiter="\t")
+                writer.writerow(["scenario", "user_id", "comparison", "tau", "n_items"])
 
-            for scenario, pattern in SCENARIOS:
-                malmr_path = DATA_RERANKED / pattern.format(method=method)
-                if not malmr_path.exists():
-                    print(f"⚠️ Missing MALMR file for {method} ({scenario}): {malmr_path}")
-                    continue
+                for scenario, pattern in SCENARIOS:
+                    malmr_pattern = pattern.replace(".tsv", f"{prompt_suffix}.tsv")
+                    malmr_path = DATA_RERANKED / malmr_pattern.format(method=method)
+                    if not malmr_path.exists():
+                        print(f"⚠️ Missing MALMR file for {method} ({scenario}{prompt_suffix}): {malmr_path}")
+                        continue
 
-                users = load_users(malmr_path)
-                if not users:
-                    print(f"⚠️ No users in {malmr_path}")
-                    continue
+                    users = load_users(malmr_path)
+                    if not users:
+                        print(f"⚠️ No users in {malmr_path}")
+                        continue
 
-                rec_rank = order_rankings(load_rankings(rec_path, users))
-                malmr_rank = order_rankings(load_rankings(malmr_path, users))
+                    rec_rank = order_rankings(load_rankings(rec_path, users))
+                    malmr_rank = order_rankings(load_rankings(malmr_path, users))
 
-                baseline_paths = [p for p in BASELINES_BY_METHOD.get(method, []) if p.exists()]
-                baseline_ranks = {p.name: order_rankings(load_rankings(p, users)) for p in baseline_paths}
+                    baseline_paths = [p for p in BASELINES_BY_METHOD.get(method, []) if p.exists()]
+                    baseline_ranks = {p.name: order_rankings(load_rankings(p, users)) for p in baseline_paths}
 
-                comparisons = [("rec_vs_malmr", malmr_rank)]
-                for name, br in baseline_ranks.items():
-                    comparisons.append((f"rec_vs_{name}", br))
+                    comparisons = [("rec_vs_malmr", malmr_rank)]
+                    for name, br in baseline_ranks.items():
+                        comparisons.append((f"rec_vs_{name}", br))
 
-                for comp_name, comp_rank in comparisons:
-                    tau_values = []
-                    skipped = 0
-                    for user in users:
-                        if user not in rec_rank or user not in comp_rank:
-                            skipped += 1
-                            continue
-                        a = rec_rank[user]
-                        b = comp_rank[user]
-                        tau = kendall_tau(a, b)
-                        if tau is None:
-                            skipped += 1
-                            continue
-                        writer.writerow([scenario, user, comp_name, f"{tau:.6f}", len(a)])
-                        tau_values.append(tau)
+                    for comp_name, comp_rank in comparisons:
+                        tau_values = []
+                        skipped = 0
+                        for user in users:
+                            if user not in rec_rank or user not in comp_rank:
+                                skipped += 1
+                                continue
+                            a = rec_rank[user]
+                            b = comp_rank[user]
+                            tau = kendall_tau(a, b)
+                            if tau is None:
+                                skipped += 1
+                                continue
+                            writer.writerow([scenario, user, comp_name, f"{tau:.6f}", len(a)])
+                            tau_values.append(tau)
 
-                    total = len(users)
-                    with_tau = len(tau_values)
-                    avg_t = mean(tau_values) if tau_values else None
-                    med_t = median(tau_values) if tau_values else None
-                    summary_rows.append((scenario, comp_name, total, with_tau, skipped, avg_t, med_t))
+                        total = len(users)
+                        with_tau = len(tau_values)
+                        avg_t = mean(tau_values) if tau_values else None
+                        med_t = median(tau_values) if tau_values else None
+                        summary_rows.append((scenario, comp_name, total, with_tau, skipped, avg_t, med_t))
 
-        write_summary(summary_path, summary_rows)
-        print(f"✅ Saved per-user tau to: {out_path}")
-        print(f"✅ Saved summary to: {summary_path}")
+            write_summary(summary_path, summary_rows)
+            print(f"✅ Saved per-user tau to: {out_path}")
+            print(f"✅ Saved summary to: {summary_path}")
 
 
 if __name__ == "__main__":

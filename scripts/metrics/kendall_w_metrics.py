@@ -13,10 +13,13 @@ Runs two scenarios:
 Outputs:
   - data/metrics/kendall_w_<method>.tsv
   - data/metrics/kendall_w_<method>_summary.tsv
+  - data/metrics/kendall_w_<method>_<prompt>.tsv
+  - data/metrics/kendall_w_<method>_<prompt>_summary.tsv
 """
 
 from __future__ import annotations
 
+import argparse
 import csv
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -27,6 +30,8 @@ DATA_BASELINES = Path("data/reranking_baselines")
 DATA_METRICS = Path("data/metrics")
 
 TOP_N = 20
+PROMPT_VARIANTS = ["prompts_v1", "prompts_v2"]
+DEFAULT_METHODS = ["itemknn", "userknn", "bprmfbatch", "multivae"]
 
 METHOD_FILES = {
     "itemknn": DATA_RECOMMENDATIONS / "ItemKNN.tsv",
@@ -148,81 +153,103 @@ def kendall_w(rankings: List[List[str]]) -> float | None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Compute Kendall's W for selected methods/prompts.")
+    parser.add_argument(
+        "--methods",
+        nargs="+",
+        choices=DEFAULT_METHODS,
+        required=True,
+        help="Methods to evaluate (e.g. itemknn userknn).",
+    )
+    parser.add_argument(
+        "--prompts",
+        nargs="+",
+        choices=PROMPT_VARIANTS,
+        default=None,
+        help="Optional prompt variants (prompts_v1 and/or prompts_v2). If omitted, use files without prompt suffix.",
+    )
+    args = parser.parse_args()
+
     DATA_METRICS.mkdir(parents=True, exist_ok=True)
 
-    for method, rec_path in METHOD_FILES.items():
+    for method in args.methods:
+        rec_path = METHOD_FILES[method]
         if not rec_path.exists():
             print(f"⚠️ Missing recommendations file for {method}: {rec_path}")
             continue
 
-        out_path = DATA_METRICS / f"kendall_w_{method}.tsv"
-        summary_path = DATA_METRICS / f"kendall_w_{method}_summary.tsv"
+        prompt_values: list[str | None] = args.prompts if args.prompts else [None]
+        for prompt in prompt_values:
+            prompt_suffix = f"_{prompt}" if prompt else ""
+            out_path = DATA_METRICS / f"kendall_w_{method}{prompt_suffix}.tsv"
+            summary_path = DATA_METRICS / f"kendall_w_{method}{prompt_suffix}_summary.tsv"
 
-        with out_path.open("w", encoding="utf-8", newline="") as out_f:
-            writer = csv.writer(out_f, delimiter="\t")
-            writer.writerow(["scenario", "user_id", "w", "n_items", "n_rankings"])
+            with out_path.open("w", encoding="utf-8", newline="") as out_f:
+                writer = csv.writer(out_f, delimiter="\t")
+                writer.writerow(["scenario", "user_id", "w", "n_items", "n_rankings"])
 
-            summary_rows = []
+                summary_rows = []
 
-            for scenario, pattern in SCENARIOS:
-                malmr_path = DATA_RERANKED / pattern.format(method=method)
-                if not malmr_path.exists():
-                    print(f"⚠️ Missing MALMR file for {method} ({scenario}): {malmr_path}")
-                    continue
-
-                users = load_users(malmr_path)
-                if not users:
-                    print(f"⚠️ No users in {malmr_path}")
-                    continue
-
-                # Load rankings for each source restricted to these users
-                rec_rank = order_rankings(load_rankings(rec_path, users))
-                malmr_rank = order_rankings(load_rankings(malmr_path, users))
-
-                baseline_paths = [p for p in BASELINES_BY_METHOD.get(method, []) if p.exists()]
-                baseline_ranks = [order_rankings(load_rankings(p, users)) for p in baseline_paths]
-
-                w_values = []
-                skipped = 0
-
-                for user in users:
-                    lists = []
-                    if user in rec_rank:
-                        lists.append(rec_rank[user])
-                    if user in malmr_rank:
-                        lists.append(malmr_rank[user])
-                    for br in baseline_ranks:
-                        if user in br:
-                            lists.append(br[user])
-
-                    if len(lists) < 2:
-                        skipped += 1
+                for scenario, pattern in SCENARIOS:
+                    malmr_pattern = pattern.replace(".tsv", f"{prompt_suffix}.tsv")
+                    malmr_path = DATA_RERANKED / malmr_pattern.format(method=method)
+                    if not malmr_path.exists():
+                        print(f"⚠️ Missing MALMR file for {method} ({scenario}{prompt_suffix}): {malmr_path}")
                         continue
 
-                    # Ensure same items across all rankings
-                    base_set = set(lists[0])
-                    if any(set(lst) != base_set for lst in lists[1:]):
-                        skipped += 1
+                    users = load_users(malmr_path)
+                    if not users:
+                        print(f"⚠️ No users in {malmr_path}")
                         continue
 
-                    w = kendall_w(lists)
-                    if w is None:
-                        skipped += 1
-                        continue
-                    writer.writerow([scenario, user, f"{w:.6f}", len(lists[0]), len(lists)])
-                    w_values.append(w)
+                    # Load rankings for each source restricted to these users
+                    rec_rank = order_rankings(load_rankings(rec_path, users))
+                    malmr_rank = order_rankings(load_rankings(malmr_path, users))
 
-                avg_w = sum(w_values) / len(w_values) if w_values else None
-                summary_rows.append([scenario, len(users), len(w_values), skipped, f"{avg_w:.6f}" if avg_w is not None else "NA"])
+                    baseline_paths = [p for p in BASELINES_BY_METHOD.get(method, []) if p.exists()]
+                    baseline_ranks = [order_rankings(load_rankings(p, users)) for p in baseline_paths]
 
-        with summary_path.open("w", encoding="utf-8", newline="") as s_f:
-            sw = csv.writer(s_f, delimiter="\t")
-            sw.writerow(["scenario", "total_users", "users_with_w", "users_skipped", "avg_w"])
-            for row in summary_rows:
-                sw.writerow(row)
+                    w_values = []
+                    skipped = 0
 
-        print(f"✅ Saved per-user W to: {out_path}")
-        print(f"✅ Saved summary to: {summary_path}")
+                    for user in users:
+                        lists = []
+                        if user in rec_rank:
+                            lists.append(rec_rank[user])
+                        if user in malmr_rank:
+                            lists.append(malmr_rank[user])
+                        for br in baseline_ranks:
+                            if user in br:
+                                lists.append(br[user])
+
+                        if len(lists) < 2:
+                            skipped += 1
+                            continue
+
+                        # Ensure same items across all rankings
+                        base_set = set(lists[0])
+                        if any(set(lst) != base_set for lst in lists[1:]):
+                            skipped += 1
+                            continue
+
+                        w = kendall_w(lists)
+                        if w is None:
+                            skipped += 1
+                            continue
+                        writer.writerow([scenario, user, f"{w:.6f}", len(lists[0]), len(lists)])
+                        w_values.append(w)
+
+                    avg_w = sum(w_values) / len(w_values) if w_values else None
+                    summary_rows.append([scenario, len(users), len(w_values), skipped, f"{avg_w:.6f}" if avg_w is not None else "NA"])
+
+            with summary_path.open("w", encoding="utf-8", newline="") as s_f:
+                sw = csv.writer(s_f, delimiter="\t")
+                sw.writerow(["scenario", "total_users", "users_with_w", "users_skipped", "avg_w"])
+                for row in summary_rows:
+                    sw.writerow(row)
+
+            print(f"✅ Saved per-user W to: {out_path}")
+            print(f"✅ Saved summary to: {summary_path}")
 
 
 if __name__ == "__main__":
