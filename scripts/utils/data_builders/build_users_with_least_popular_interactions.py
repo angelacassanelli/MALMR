@@ -3,7 +3,7 @@ Build a TSV of users in the test set who have interacted with at least one item
 among the N least popular items from item_count_mapping.
 
 Run:
-python3 scripts/utils/data_builders/build_users_for_least_popular_items.py \
+python3 scripts/utils/data_builders/build_users_with_least_popular_interactions.py \
   --n 100
 """
 
@@ -13,7 +13,7 @@ import json
 from heapq import nsmallest
 from pathlib import Path
 
-OUTPUT_PATH_PREFIX = "data/processed/users_for_least_popular_items_n"
+OUTPUT_PATH_PREFIX = "data/processed/users_with_least_popular_interactions_n"
 LEAST_ITEMS_PATH_PREFIX = "data/processed/least_popular_items_"
 ITEM_COUNT_MAPPING = Path("data/processed/item_count_mapping.json")
 USER_ITEM_RATINGS_TEST = Path("data/recommendations/user_item_ratings_test.tsv")
@@ -78,7 +78,7 @@ def main():
     if not USER_ITEM_RATINGS_TEST.exists():
         raise FileNotFoundError(f"Missing user item ratings test file: {USER_ITEM_RATINGS_TEST}")
 
-    print("🚀 Starting users-for-least-popular-items build")
+    print("🚀 Starting users-with-least-popular-interactions build")
     print(f"📦 Item count mapping: {args.item_count_mapping}")
     print(f"📄 User item ratings (test): {USER_ITEM_RATINGS_TEST}")
     print(f"🔢 N least popular items: {args.n}")

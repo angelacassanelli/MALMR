@@ -77,8 +77,8 @@ USE_SAMPLED_USERS = True
 USE_TRAIN_FILTER = True  # Filter reviews by (user_id, item_id) present in train.
 USERS_FILES = [
     pathlib.Path("data/processed/user_quartiles_sampled.tsv"),
-    pathlib.Path("data/processed/users_for_least_popular_items_n100.tsv"),
-    pathlib.Path("data/processed/users_for_least_popular_items_n500.tsv"),
+    pathlib.Path("data/processed/users_with_least_popular_interactions_n100.tsv"),
+    pathlib.Path("data/processed/users_with_least_popular_interactions_n500.tsv"),
 ]
 
 LLM_BACKEND = "ollama"  # "ollama" or "huggingface".
