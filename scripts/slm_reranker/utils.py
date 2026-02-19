@@ -123,20 +123,6 @@ def extract_items_for_sampled_users(recommendations_file, sampled_users_file, n_
     return sampled_data
 
 
-def extract_tool_calls(message):
-    """
-    Extract tool call payloads from a message, handling different message shapes.
-    Returns a list of tool call dicts (or empty list if none).
-    """
-    if isinstance(message, dict):
-        tool_calls = message.get("tool_calls") or message.get("additional_kwargs", {}).get("tool_calls")
-        return tool_calls or []
-    tool_calls = getattr(message, "tool_calls", None)
-    if tool_calls:
-        return tool_calls
-    return getattr(message, "additional_kwargs", {}).get("tool_calls", []) or []
-
-
 def validate_ranked_items(expected_items, ranked, expected_len):
     """
     Validate that ranked items are a strict permutation of expected_items.
