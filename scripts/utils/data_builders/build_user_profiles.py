@@ -33,6 +33,24 @@ Notes:
 - By default, reviews are filtered to (user_id, item_id) pairs present in the train set
   to avoid leakage. Disable with --no-train-filter if needed.
 - Users are loaded from USERS_FILES by default; passing --users-file overrides the list.
+- Write mode:
+  - incremental (default): process only users missing from user_profiles.jsonl and append them.
+  - override: rebuild outputs from scratch.
+
+Run:
+- Incremental (default) with default USERS_FILES:
+  python3 scripts/utils/data_builders/build_user_profiles.py --mode all
+
+- Incremental with custom user files (recommended for ad-hoc additions):
+  python3 scripts/utils/data_builders/build_user_profiles.py \
+    --mode all \
+    --users-file data/processed/users_with_least_popular_recommendations_itemknn.tsv \
+    --users-file data/processed/users_with_least_popular_recommendations_userknn.tsv
+
+- Full rebuild (override):
+  python3 scripts/utils/data_builders/build_user_profiles.py \
+    --mode all \
+    --write-mode override
 """
 
 # =========================
@@ -75,6 +93,7 @@ TEST_MODE = False  # When True, stop after MAX_TEST_REVIEWS per category.
 # because some users may have no reviews in that category.
 USE_SAMPLED_USERS = True
 USE_TRAIN_FILTER = True  # Filter reviews by (user_id, item_id) present in train.
+WRITE_MODE = "incremental"  # "override" or "incremental"
 USERS_FILES = [
     pathlib.Path("data/processed/user_quartiles_sampled.tsv"),
     pathlib.Path("data/processed/users_with_least_popular_interactions_n100.tsv"),
@@ -153,6 +172,22 @@ def load_train_pairs(path: pathlib.Path):
                 continue
             pairs.add((parts[0], parts[1]))
     return pairs
+
+
+def load_existing_profile_user_ids(path: pathlib.Path):
+    """Load user_ids already present in the global profiles output."""
+    if not path.exists():
+        return set()
+    users = set()
+    with path.open("rb") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            u = orjson.loads(line)
+            uid = u.get("user_id")
+            if uid:
+                users.add(str(uid))
+    return users
 
 
 def call_ollama(prompt):
@@ -581,7 +616,7 @@ def process_user(user_id, reviews, category, rating_sum, rating_count):
 # BUILD PROFILES PER CATEGORY
 # =========================
 def _process_single_category(category_file, sampled_users=None, extra_users_per_category=0,
-                             extra_seed=0, position=0, train_pairs=None):
+                             extra_seed=0, position=0, train_pairs=None, write_mode="override"):
     """
     Process one category and optionally filter to a target user set.
 
@@ -614,7 +649,8 @@ def _process_single_category(category_file, sampled_users=None, extra_users_per_
     profiles_path = CATEGORY_PROFILES_DIR / f"user_profiles_{category}.jsonl"
     llm_path = LLM_OUTPUTS_DIR / f"user_preference_traits_{category}.jsonl"
 
-    with open(profiles_path, "wb") as profiles_f, open(llm_path, "wb") as llm_f:
+    file_mode = "ab" if write_mode == "incremental" else "wb"
+    with open(profiles_path, file_mode) as profiles_f, open(llm_path, file_mode) as llm_f:
         processed_users = 0
         current_uid = None
         current_heap = []
@@ -720,18 +756,29 @@ def build_profiles_per_category():
             sampled_users |= loaded
             log(f"🎯 Users loaded: {len(loaded)} from {p}")
         log(f"✅ Union users: {len(sampled_users)}")
+
+        if WRITE_MODE == "incremental":
+            existing_users = load_existing_profile_user_ids(FINAL_OUTPUT_FILE)
+            before = len(sampled_users)
+            sampled_users -= existing_users
+            log(f"♻️ Incremental mode: existing users in global profiles: {len(existing_users)}")
+            log(f"♻️ Incremental mode: target new users = {len(sampled_users)} (from {before})")
     elif USE_SAMPLED_USERS and TEST_MODE:
         log("⚠️ USE_SAMPLED_USERS ignored because TEST_MODE is active")
+
+    if WRITE_MODE == "incremental" and sampled_users is None:
+        raise ValueError("Incremental mode requires sampled users. Enable --use-sampled-users and provide --users-file.")
     if workers == 1:
         for idx, category_file in enumerate(CATEGORY_FILES):
             _process_single_category(
                 category_file,
                 sampled_users=sampled_users,
-            extra_users_per_category=EXTRA_USERS_PER_CATEGORY,
-            extra_seed=RANDOM_SEED + idx,
-            position=idx,
-            train_pairs=train_pairs,
-        )
+                extra_users_per_category=EXTRA_USERS_PER_CATEGORY,
+                extra_seed=RANDOM_SEED + idx,
+                position=idx,
+                train_pairs=train_pairs,
+                write_mode=WRITE_MODE,
+            )
         return None
 
     with ThreadPoolExecutor(max_workers=workers) as executor:
@@ -744,6 +791,7 @@ def build_profiles_per_category():
                 extra_seed=RANDOM_SEED + x[0],
                 position=x[0],
                 train_pairs=train_pairs,
+                write_mode=WRITE_MODE,
             ),
             tasks,
         ))
@@ -791,12 +839,24 @@ def merge_user_profiles(category_user_profiles):
         u["recent_interactions"] = sorted(deduped, key=lambda x: x.get("timestamp", 0),
                                          reverse=True)[:MAX_RECENT_INTERACTIONS]
 
-    with open(FINAL_OUTPUT_FILE, "wb") as f:
-        for u in tqdm(merged_users.values(), desc="Saving global user profiles", unit="users",
-                      mininterval=0.5, smoothing=0.3):
-            f.write(orjson.dumps(stringify_keys(u)) + b"\n")
-
-    log(f"🎉 Global merge complete → {FINAL_OUTPUT_FILE}")
+    if WRITE_MODE == "incremental" and FINAL_OUTPUT_FILE.exists():
+        existing_users = load_existing_profile_user_ids(FINAL_OUTPUT_FILE)
+        appended = 0
+        with open(FINAL_OUTPUT_FILE, "ab") as f:
+            for u in tqdm(merged_users.values(), desc="Appending new global user profiles", unit="users",
+                          mininterval=0.5, smoothing=0.3):
+                uid = str(u.get("user_id"))
+                if uid in existing_users:
+                    continue
+                f.write(orjson.dumps(stringify_keys(u)) + b"\n")
+                appended += 1
+        log(f"🎉 Incremental merge complete → {FINAL_OUTPUT_FILE} (appended {appended} new users)")
+    else:
+        with open(FINAL_OUTPUT_FILE, "wb") as f:
+            for u in tqdm(merged_users.values(), desc="Saving global user profiles", unit="users",
+                          mininterval=0.5, smoothing=0.3):
+                f.write(orjson.dumps(stringify_keys(u)) + b"\n")
+        log(f"🎉 Global merge complete → {FINAL_OUTPUT_FILE}")
 
 # =========================
 # ENTRY POINT
@@ -822,6 +882,8 @@ if __name__ == "__main__":
                         help="Filter reviews by train interactions (default: enabled).")
     parser.add_argument("--no-train-filter", dest="use_train_filter", action="store_false",
                         help="Disable train filter (may cause leakage).")
+    parser.add_argument("--write-mode", choices=["override", "incremental"], default=WRITE_MODE,
+                        help="override: rebuild outputs; incremental: append only missing users.")
     args = parser.parse_args()
 
     LLM_BACKEND = args.llm_backend
@@ -835,9 +897,11 @@ if __name__ == "__main__":
     EXTRA_USERS_PER_CATEGORY = max(0, int(args.extra_users_per_category))
     RANDOM_SEED = int(args.extra_users_seed)
     USE_TRAIN_FILTER = bool(args.use_train_filter)
+    WRITE_MODE = args.write_mode
     if args.users_file:
         USERS_FILES = [pathlib.Path(p) for p in args.users_file]
     log(f"🧵 Category workers: {CATEGORY_WORKERS}")
+    log(f"💾 Write mode: {WRITE_MODE}")
     if (USE_SAMPLED_USERS and not TEST_MODE):
         log("👥 User filter enabled")
         for p in USERS_FILES:
