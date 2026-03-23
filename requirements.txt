@@ -38,6 +38,7 @@ jsonlines==4.0.0
 # Utilities
 tqdm==4.67.1
 sortedcontainers==2.4.0
+matplotlib==3.10.8
 
 # keyword extraction
 spacy==3.8.11
