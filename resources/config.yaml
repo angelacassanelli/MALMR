@@ -2,8 +2,8 @@
 
 data:
   recommendations:
-    itemknn_path: data/recommendations/ItemKNN.tsv
-    userknn_path: "data/recommendations/UserKNN.tsv" 
+    itemknn_path: data/recommendations/ItemKNN_200.tsv
+    userknn_path: "data/recommendations/UserKNN_200.tsv" 
     bprmf_path: "data/recommendations/BPRMFBatch.tsv" 
     multivae_path: "data/recommendations/MultiVAE.tsv"
 
@@ -53,7 +53,7 @@ heuristics:
 experimental_setup:
   seed: 42 
 
-  n_input_items: 20
+  n_input_items: 200
   n_output_items: null # use null for no cut
 
   n_random_items: 3
