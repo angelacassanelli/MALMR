@@ -6,11 +6,12 @@ appear in the chosen recommendations file, ranked by item_count_mapping
 (train popularity).
 
 Outputs:
-  - data/processed/users_with_least_popular_recommendations_<method>.tsv
-  - data/processed/least_popular_items_for_recommendations_<method>.tsv
+  - data/processed/users_with_least_popular_recommendations_<backbone_file_stem>.tsv
+  - data/processed/least_popular_items_for_recommendations_<backbone_file_stem>.tsv
 
 Run:
-  python3 scripts/utils/data_builders/build_users_with_least_popular_recommendations.py --method itemknn
+  python3 scripts/utils/data_builders/build_users_with_least_popular_recommendations.py \
+    --backbone-file ItemKNN_200.tsv
 """
 
 from __future__ import annotations
@@ -31,17 +32,19 @@ ITEM_COUNT_MAPPING = DATA_PROCESSED / "item_count_mapping.json"
 LEAST_ITEMS_OUTPUT_PREFIX = DATA_PROCESSED / "least_popular_items_for_recommendations_"
 USERS_OUTPUT_PREFIX = DATA_PROCESSED / "users_with_least_popular_recommendations_"
 
-METHOD_FILES = {
-    "itemknn": DATA_RECOMMENDATIONS / "ItemKNN.tsv",
-    "userknn": DATA_RECOMMENDATIONS / "UserKNN.tsv",
-    "bprmf": DATA_RECOMMENDATIONS / "BPRMFBatch.tsv",
-    "multivae": DATA_RECOMMENDATIONS / "MultiVAE.tsv",
-}
-
 
 def load_item_counts(path: Path) -> dict[str, int]:
     with path.open("rb") as f:
         return json.loads(f.read())
+
+
+def resolve_backbone_file_path(value: str) -> Path:
+    raw = Path(value)
+    candidates = [raw, DATA_RECOMMENDATIONS / raw.name]
+    for p in candidates:
+        if p.exists():
+            return p
+    raise FileNotFoundError(f"Missing backbone file: {value}")
 
 
 def select_least_popular_items_from_recommendations(
@@ -95,10 +98,14 @@ def main() -> None:
         )
     )
     parser.add_argument(
-        "--method",
-        choices=list(METHOD_FILES.keys()),
+        "--backbone-file",
         required=True,
-        help="Recommendation method to scan (itemknn, userknn, bprmf, multivae).",
+        help="Recommendation file path/name (e.g. ItemKNN_200.tsv).",
+    )
+    parser.add_argument(
+        "--output-stem",
+        default=None,
+        help="Optional output stem. Defaults to the backbone filename without extension.",
     )
     parser.add_argument(
         "--item-count-mapping",
@@ -108,18 +115,20 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    rec_path = METHOD_FILES[args.method]
-    users_output = Path(f"{USERS_OUTPUT_PREFIX}{args.method}.tsv")
-    least_items_output = Path(f"{LEAST_ITEMS_OUTPUT_PREFIX}{args.method}.tsv")
+    rec_path = resolve_backbone_file_path(args.backbone_file)
+    output_stem = args.output_stem or rec_path.stem
+    users_output = Path(f"{USERS_OUTPUT_PREFIX}{output_stem}.tsv")
+    least_items_output = Path(f"{LEAST_ITEMS_OUTPUT_PREFIX}{output_stem}.tsv")
 
     if not args.item_count_mapping.exists():
         raise FileNotFoundError(f"Missing item count mapping: {args.item_count_mapping}")
     if not rec_path.exists():
-        raise FileNotFoundError(f"Missing recommendations file for method '{args.method}': {rec_path}")
+        raise FileNotFoundError(f"Missing recommendations file: {rec_path}")
 
     print("🚀 Starting users-with-least-popular-recommendations build")
     print(f"📦 Item count mapping: {args.item_count_mapping}")
-    print(f"📄 Recommendations ({args.method}): {rec_path}")
+    print(f"📄 Recommendations: {rec_path}")
+    print(f"🏷️ Output stem: {output_stem}")
     print(f"🔢 Least-popular fraction: {LEAST_POPULAR_FRACTION:.2%}")
     print(f"💾 Users output: {users_output}")
     print(f"💾 Least popular items output: {least_items_output}")

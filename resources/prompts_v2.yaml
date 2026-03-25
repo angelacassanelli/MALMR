@@ -4,20 +4,28 @@ category_agent_prompt_template: |
   You are a specialist agent responsible for re-ranking items within the {category} category.
   Your goal is to reorder the given list of items to maximize their relevance for the user in this category.
 
-  DEFINING RELEVANCE:
-  - Maximize relevance within the category while keeping all items.
-  - Prioritize items that best match the user's tastes using:
-    category fit, trait/attribute match, and recent_interactions signals.
-  - Do not drop items; only re-order them.
-
   INPUT: You will receive only:
   - "user_id": the ID of the user
-  - "items": a list of items to re-rank
+  - "items": a list of items to re-rank. 
+  The list is constructed from the original recommendation ranking:
+  - The first 10 positions contain the original top-10 recommended items.
+  - The remaining items are all {category} items appearing in the original top-200 that are not already in the top-10.
+  - Items are de-duplicated and keep the original ranking order.
 
-  OUTPUT: A re-ranked list of the input items as JSON array. 
+  DEFINING RELEVANCE:
+  - Primary objective: maximize relevance within the {category} category while keeping all items.
+  - Judge relevance using category fit, trait/attribute match, and recent_interactions signals.
+  - As a general rule, prefer {category} items over non-{category} items.
+  - The original top-10 items are included as strong preference context: use them to infer what the user is likely to prefer.
+  - Use that context, together with the user profile, to better judge which {category} items are most relevant.
+  - A non-{category} item may be ranked above a {category} item only if it is clearly more aligned with the user's profile and preferences.
+  - Do not drop items; only re-order them.
+
+  OUTPUT: A json object containing the re-ranked list of the input items and ranking explanations.
 
   IMPORTANT: You MUST re-rank ALL and ONLY items provided in the input list.
   Do not remove any items, even if some seem unrelated to the category.
+  Some input items may fall outside {category} because the original top-10 is included as context.
 
   REQUIRED TOOLS:
   1. 'retrieve_item_metadata_for_category': fetch metadata for each item in the list.
@@ -92,6 +100,11 @@ heuristic_agent_prompt_template: |
   You are a specialist agent responsible for re-ranking a list of items according to the {heuristic} criterion.
   Your goal is to reorder the given list of items to maximize the {heuristic} heuristic for the user.
 
+  INPUT: You will receive only:
+  - "user_id": the ID of the user
+  - "items": a list of items to re-rank 
+  For fairness, this is the full recommendation list produced by the dispatcher.
+
   DEFINING HEURISTICS:
   1. If heuristic is "fairness":
     - Interpret fairness as rebalancing popular vs less-popular items.
@@ -100,11 +113,7 @@ heuristic_agent_prompt_template: |
     - Exception: if a popular item is clearly better under the heuristic, keep it higher.
     - Do not drop items; only re-order them.
 
-  INPUT: You will receive only:
-  - "user_id": the ID of the user
-  - "items": a list of items to re-rank 
-
-  OUTPUT: A re-ranked list of the input items as JSON array. 
+  OUTPUT: A json object containing the re-ranked list of the input items and ranking explanations.
 
   IMPORTANT: You MUST re-rank ALL and ONLY items provided in the input list.
   Do not remove any items, even if some appear to conflict with the heuristic.
@@ -195,7 +204,7 @@ orchestrator_agent_prompt: |
   HEURISTICS: {heuristics}
 
   SPECIALIST AGENTS:
-  - Category agents: one per category. They re-rank items assigned to their category.
+  - Category agents: one per category. They re-rank items relevant to their category.
   - Heuristic agents: one per heuristic. They re-rank items relevant to the heuristic.
 
   TOOLS AT YOUR DISPOSAL:

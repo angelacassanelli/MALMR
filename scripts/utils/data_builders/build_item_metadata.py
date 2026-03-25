@@ -39,10 +39,8 @@ logger = logging.getLogger(__name__)
 metadata_path = pathlib.Path("data/raw/metadata_5core")
 train_interactions_file = pathlib.Path("data/recommendations/user_item_ratings_train.tsv")
 recommendations_files = [
-    pathlib.Path("data/recommendations/ItemKNN.tsv"),
-    pathlib.Path("data/recommendations/UserKNN.tsv"),
-    pathlib.Path("data/recommendations/BPRMFBatch.tsv"),
-    pathlib.Path("data/recommendations/MultiVAE.tsv"),
+    pathlib.Path("data/recommendations/ItemKNN_200.tsv"),
+    pathlib.Path("data/recommendations/UserKNN_200.tsv"),
 ]
 output_path = pathlib.Path("data/processed")
 output_path.mkdir(parents=True, exist_ok=True)

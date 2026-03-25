@@ -1,4 +1,4 @@
-import json, yaml, random, hashlib
+import json, yaml
 from pathlib import Path
 from enum import Enum
 from collections import defaultdict
@@ -58,9 +58,9 @@ def dispatcher(user_id: str, recommendation_list: list[str]) -> dict:
     1. Prepares category-specific input lists for category sub-agents using a global
     item-to-category mapping.
     2. For each category agent:
-    - Assigns all items from the user's list that belong to the category.
-    - Optionally adds up to `n_random_items` additional items randomly sampled from 
-        other categories **within the same user's list** for contextual comparison.
+    - Assigns the top-10 items from the input ranking.
+    - Adds all items from the same category that appear in the top-200 of the input ranking.
+    - Removes duplicates while preserving original ranking order.
     3. Prepares a heuristic-specific list for each heuristic agent:
     - Selects all the items from the user's list.
     - "fairness" receives the full recommendation_list (no filtering).
@@ -73,11 +73,6 @@ def dispatcher(user_id: str, recommendation_list: list[str]) -> dict:
 
     print("\n🔧 Invoking dispatcher tool...")
 
-    # Set a deterministic seed per user so their random items 
-    # are consistent across runs but differ between users
-    user_seed = int(hashlib.md5(user_id.encode()).hexdigest(), 16) % 10**8
-    random.seed(SEED + user_seed)
-
     # Load global mappings
     with open(ITEM_COUNT_MAPPING_PATH, "r", encoding="utf-8") as f:
         ITEM_COUNT_MAPPING = json.load(f)
@@ -87,9 +82,12 @@ def dispatcher(user_id: str, recommendation_list: list[str]) -> dict:
         ITEM_CATEGORY_MAPPING = json.load(f)
     print(f"✅ Loaded item-category mapping: {len(ITEM_CATEGORY_MAPPING)} entries")
 
-    # First pass: group items by category
+    top_200_items = recommendation_list[:200]
+    top_10_items = recommendation_list[:10]
+
+    # First pass: group top-200 items by category
     category_items = {}
-    for item in recommendation_list:
+    for item in top_200_items:
         category = ITEM_CATEGORY_MAPPING.get(item)
         if category is None:
             print(f"\n⚠️ Item '{item}' has no valid category and will be skipped")
@@ -98,15 +96,22 @@ def dispatcher(user_id: str, recommendation_list: list[str]) -> dict:
 
     result = {}
 
-    # Second pass: add random items per category
+    # Second pass: top10 + category items in top200, without duplicates
     for category, cat_items in category_items.items():
-        other_items = [i for i in recommendation_list if i not in cat_items]
-
-        random_items = random.sample(other_items, min(n_random_items, len(other_items))) if other_items else []
-        merged_items = cat_items + random_items
+        merged_items = []
+        seen_items = set()
+        for item in top_10_items + cat_items:
+            if item in seen_items:
+                continue
+            seen_items.add(item)
+            merged_items.append(item)
         result[category] = merged_items
 
-        print(f"🔍 Category '{category}': {len(cat_items)} category items + {len(random_items)} random items")
+        print(
+            f"🔍 Category '{category}': "
+            f"top10={len(top_10_items)} + category_in_top200={len(cat_items)} "
+            f"-> unique={len(merged_items)}"
+        )
 
     # Dictionary mapping each input item to its global occurrence count
     # Only includes items present in the global item-count mapping
@@ -133,42 +138,69 @@ def dispatcher(user_id: str, recommendation_list: list[str]) -> dict:
     
     return result
 
-
 @tool
 def merger(recommendation_list: list[str], partial_lists: dict[str, list[str]]) -> list[str]:
     """
     Merge multiple ranked lists from agents into a single ranked list.
 
-    Supports two reward types: POSITION_REWARDED or AGENT_WEIGHTED.
+    Supports POSITION_REWARDED.
     Always returns items sorted in descending order (higher score = better rank).
-    Uses weight = 1.0 if missing.
-    Adds the original input position score from recommendation_list to each item.
+
+    POSITION_REWARDED scoring:
+    - add score 1/rank from the original recommendation_list
+    - add score 1/rank from the fairness list, if present
+    - add the average category contribution, computed as:
+      (sum of 1/rank across category lists where the item appears) / number of category lists where it appears
+
+    Formula for an item i:
+
+      final_score(i) =
+          score_rec(i)
+        + score_fairness(i)
+        + avg_category_score(i)
+
+    where:
+      score_rec(i) = 1 / rank of i in recommendation_list
+      score_fairness(i) = 1 / rank of i in partial_lists["fairness"], or 0 if absent
+      avg_category_score(i) =
+          (sum over category lists c containing i of 1 / rank_c(i))
+          / (number of category lists containing i)
+
+    Category lists are all entries in partial_lists except "fairness".
+    Ties are broken using the original recommendation_list order:
+    if two items have the same final score, the item appearing earlier in
+    recommendation_list is ranked higher.
     """
     print("\n🔧 Invoking merger tool...")
 
+    if merger_reward_type != MergerRewardType.POSITION_REWARDED:
+        raise ValueError(f"⚠️ Unsupported reward_type: {merger_reward_type}")
+
     scores = defaultdict(float)
-    
+    category_score_sums = defaultdict(float)
+    category_occurrence_counts = defaultdict(int)
+    base_positions = {item: idx for idx, item in enumerate(recommendation_list)}
+
     # Seed scores with recommendation_list positions (1-based).
     for rank, item in enumerate(recommendation_list, start=1):
         scores[item] += 1 / rank
 
     for agent, ranked_list in partial_lists.items():
-        # Determine agent weight
-        w = 1.0
-        if merger_reward_type == MergerRewardType.AGENT_WEIGHTED:
-            w = agent_weights.get(agent, 1.0)  # default 1.0 if missing
-
-        # Compute score for each item
         for rank, item in enumerate(ranked_list, start=1):
-            if merger_reward_type == MergerRewardType.POSITION_REWARDED:
+            if agent == "fairness":
                 scores[item] += 1 / rank
-            elif merger_reward_type == MergerRewardType.AGENT_WEIGHTED:
-                scores[item] += (1 / rank) * w
             else:
-                raise ValueError(f"⚠️ Unsupported reward_type: {merger_reward_type}")
+                category_score_sums[item] += 1 / rank
+                category_occurrence_counts[item] += 1
+
+    for item, total_category_score in category_score_sums.items():
+        scores[item] += total_category_score / category_occurrence_counts[item]
 
     # Always descending order: higher score = better
-    merged_ranking = sorted(scores.items(), key=lambda x: x[1], reverse=True)
+    merged_ranking = sorted(
+        scores.items(),
+        key=lambda x: (-x[1], base_positions.get(x[0], float("inf")))
+    )
     merged_items = [item for item, _ in merged_ranking]
 
     return merged_items[:n_output_items] if n_output_items is not None else merged_items
