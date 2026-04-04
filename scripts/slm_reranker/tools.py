@@ -1,13 +1,10 @@
 import json, yaml
+import re
 from pathlib import Path
-from enum import Enum
 from collections import defaultdict
+from contextvars import ContextVar
+from functools import lru_cache
 from langchain.tools import tool
-
-
-class MergerRewardType(str, Enum):
-    POSITION_REWARDED = "position_rewarded"
-    AGENT_WEIGHTED = "agent_weighted"
 
 
 WORKING_DIR = Path(__file__).resolve().parent  # SLMRERANKER/scripts/slm_reranker
@@ -32,21 +29,95 @@ ITEM_COUNT_MAPPING_PATH = ROOT_DIR / DATA_CONFIG.get("item_count_mapping_path")
 ITEM_CATEGORY_MAPPING_PATH = ROOT_DIR / DATA_CONFIG.get("item_category_mapping_path")
 METADATA_PATH = ROOT_DIR / DATA_CONFIG.get("item_metadata_path")
 PROFILES_PATH = ROOT_DIR / DATA_CONFIG.get("user_profiles_path")
+ATTRIBUTE_KEYS_KEEP_PATH = ROOT_DIR / "data" / "processed" / "metadata_attribute_whitelist.tsv"
 
 EXPERIMENTAL_SETUP = CONFIG.get("experimental_setup")
 
 SEED = EXPERIMENTAL_SETUP.get("seed", 42) 
-n_random_items = EXPERIMENTAL_SETUP.get("n_random_items", 0)
-n_most_popular_items = EXPERIMENTAL_SETUP.get("n_most_popular_items", 0)
-n_least_popular_items = EXPERIMENTAL_SETUP.get("n_least_popular_items", 0)
 n_output_items = EXPERIMENTAL_SETUP.get("n_output_items", None)
-merger_reward_type = EXPERIMENTAL_SETUP.get("merger_reward_type", MergerRewardType.POSITION_REWARDED)
-agent_weights = EXPERIMENTAL_SETUP.get(
-    "agent_weights",
-    {**{f"{c}_agent_wrapper": 1 for c in categories}, **{f"{h}_agent_wrapper": 1 for h in heuristics}},
-)
+
+MAX_RECENT_INTERACTIONS_IN_PROFILE = 6
+CATEGORY_KEY_ALIASES = {
+    "clothing_shoes_and_jewelry": "clothing_shoes_and_jewellery",
+}
+MISSING_PROFILE = object()
+MISSING_ITEM = object()
+RAW_ITEM_METADATA_CACHE = {}
+CURRENT_LOCAL_TO_ASIN = ContextVar("current_local_to_asin", default={})
+CURRENT_ASIN_TO_LOCAL = ContextVar("current_asin_to_local", default={})
+
+
+def set_current_item_id_mapping(local_to_asin: dict[str, str]):
+    """Register the per-user local-ID mapping for tool calls and return reset tokens."""
+    normalized_local_to_asin = {str(local_id).strip(): str(asin).strip() for local_id, asin in local_to_asin.items()}
+    normalized_asin_to_local = {asin: local_id for local_id, asin in normalized_local_to_asin.items()}
+    local_to_asin_token = CURRENT_LOCAL_TO_ASIN.set(normalized_local_to_asin)
+    asin_to_local_token = CURRENT_ASIN_TO_LOCAL.set(normalized_asin_to_local)
+    return local_to_asin_token, asin_to_local_token
+
+
+def clear_current_item_id_mapping(tokens=None) -> None:
+    """Clear or reset the per-user local-ID mapping after a user run completes."""
+    if tokens is not None:
+        local_to_asin_token, asin_to_local_token = tokens
+        CURRENT_LOCAL_TO_ASIN.reset(local_to_asin_token)
+        CURRENT_ASIN_TO_LOCAL.reset(asin_to_local_token)
+        return
+
+    CURRENT_LOCAL_TO_ASIN.set({})
+    CURRENT_ASIN_TO_LOCAL.set({})
+
+
+def _to_asin(item_id: str) -> str:
+    """Translate a local item ID back to its ASIN when a mapping is active."""
+    normalized_item_id = str(item_id).strip()
+    return CURRENT_LOCAL_TO_ASIN.get().get(normalized_item_id, normalized_item_id)
+
+
+def _to_local(item_id: str) -> str:
+    """Translate an ASIN to its local item ID when a mapping is active."""
+    normalized_item_id = str(item_id).strip()
+    return CURRENT_ASIN_TO_LOCAL.get().get(normalized_item_id, normalized_item_id)
 
 ## Orchestrator' tools 
+
+@lru_cache(maxsize=1)
+def _load_item_count_mapping() -> dict:
+    """Load the global item-count mapping once per process."""
+    with open(ITEM_COUNT_MAPPING_PATH, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+@lru_cache(maxsize=1)
+def _load_item_category_mapping() -> dict:
+    """Load the global item-category mapping once per process."""
+    with open(ITEM_CATEGORY_MAPPING_PATH, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+@lru_cache(maxsize=None)
+def _load_filtered_user_profile(user_id: str):
+    """Load and cache the filtered user profile for repeated specialist calls."""
+    with open(PROFILES_PATH, "r", encoding="utf-8") as f:
+        for line in f:
+            try:
+                user = json.loads(line.strip())
+                if user.get("user_id") == user_id:
+                    return _filter_user_profile(user)
+            except json.JSONDecodeError:
+                continue
+    return MISSING_PROFILE
+
+def _normalize_dispatcher_category_key(raw_category: str | None) -> str | None:
+    """Map dataset category names to the configured category keys used in prompts/tools."""
+    if raw_category is None:
+        return None
+
+    normalized = re.sub(r"[^a-z0-9]+", "_", str(raw_category).strip().lower()).strip("_")
+    if not normalized:
+        return None
+
+    return CATEGORY_KEY_ALIASES.get(normalized, normalized)
 
 @tool
 def dispatcher(user_id: str, recommendation_list: list[str]) -> dict:
@@ -71,26 +142,32 @@ def dispatcher(user_id: str, recommendation_list: list[str]) -> dict:
               For fairness, this is the full recommendation_list.
     """
 
-    print("\n🔧 Invoking dispatcher tool...")
+    print("\n🧠 [ORCHESTRATOR] TOOL_DISPATCHER_START")
 
-    # Load global mappings
-    with open(ITEM_COUNT_MAPPING_PATH, "r", encoding="utf-8") as f:
-        ITEM_COUNT_MAPPING = json.load(f)
-    print(f"✅ Loaded global item-count mapping: {len(ITEM_COUNT_MAPPING)} entries")
+    ITEM_COUNT_MAPPING = _load_item_count_mapping()
+    print(f"🧠 [ORCHESTRATOR] ITEM_COUNT_MAPPING_LOADED entries={len(ITEM_COUNT_MAPPING)}")
 
-    with open(ITEM_CATEGORY_MAPPING_PATH, "r", encoding="utf-8") as f:
-        ITEM_CATEGORY_MAPPING = json.load(f)
-    print(f"✅ Loaded item-category mapping: {len(ITEM_CATEGORY_MAPPING)} entries")
+    ITEM_CATEGORY_MAPPING = _load_item_category_mapping()
+    print(f"🧠 [ORCHESTRATOR] ITEM_CATEGORY_MAPPING_LOADED entries={len(ITEM_CATEGORY_MAPPING)}")
 
     top_200_items = recommendation_list[:200]
     top_10_items = recommendation_list[:10]
+    top_200_asins = [_to_asin(item) for item in top_200_items]
+    recommendation_asins = [_to_asin(item) for item in recommendation_list]
 
     # First pass: group top-200 items by category
     category_items = {}
-    for item in top_200_items:
-        category = ITEM_CATEGORY_MAPPING.get(item)
+    for item, asin_item in zip(top_200_items, top_200_asins):
+        raw_category = ITEM_CATEGORY_MAPPING.get(asin_item)
+        category = _normalize_dispatcher_category_key(raw_category)
         if category is None:
-            print(f"\n⚠️ Item '{item}' has no valid category and will be skipped")
+            print(f"\n⚠️ [ORCHESTRATOR] DISPATCHER_ITEM_SKIPPED item={item} reason=no_valid_category")
+            continue
+        if category not in categories:
+            print(
+                f"\n⚠️ [ORCHESTRATOR] DISPATCHER_ITEM_SKIPPED item={item} "
+                f"reason=unsupported_category raw_category=\"{raw_category}\" normalized_category=\"{category}\""
+            )
             continue
         category_items.setdefault(category, []).append(item)
 
@@ -108,86 +185,57 @@ def dispatcher(user_id: str, recommendation_list: list[str]) -> dict:
         result[category] = merged_items
 
         print(
-            f"🔍 Category '{category}': "
-            f"top10={len(top_10_items)} + category_in_top200={len(cat_items)} "
-            f"-> unique={len(merged_items)}"
+            f"🧠 [ORCHESTRATOR] DISPATCHER_CATEGORY category={category} "
+            f"top10={len(top_10_items)} category_in_top200={len(cat_items)} unique={len(merged_items)}"
         )
 
     # Dictionary mapping each input item to its global occurrence count
     # Only includes items present in the global item-count mapping
     input_items_global_counts = {}
 
-    for item in recommendation_list:
-        if item in ITEM_COUNT_MAPPING:
-            input_items_global_counts[item] = ITEM_COUNT_MAPPING[item]
+    for item, asin_item in zip(recommendation_list, recommendation_asins):
+        if asin_item in ITEM_COUNT_MAPPING:
+            input_items_global_counts[item] = ITEM_COUNT_MAPPING[asin_item]
         else:
-            print(f"⚠️ Item '{item}' skipped: not found in global item-count mapping")
+            print(f"⚠️ [ORCHESTRATOR] ITEM_COUNT_MISSING item={item}")
 
     least_popular_items = sorted(
         input_items_global_counts.items(), key=lambda x: x[1], reverse=False
     )
-
-    least_popular_items = [item for item, _ in least_popular_items[:n_least_popular_items]]
-
-    print(f"🔍 Least popular items (global count):")
-    for item in least_popular_items:
-        print(f"    🔸 item {item} (global count: {ITEM_COUNT_MAPPING.get(item, 0)})")
-
+    
     # result["fairness"] = least_popular_items
     result["fairness"] = recommendation_list
     
     return result
 
+
 @tool
-def merger(recommendation_list: list[str], partial_lists: dict[str, list[str]]) -> list[str]:
+def merger(recommendation_list: list[str], partial_lists: dict[str, list[str]]) -> str:
     """
-    Merge multiple ranked lists from agents into a single ranked list.
+    Merge specialist ranked lists into a final ranking.
 
-    Supports POSITION_REWARDED.
-    Always returns items sorted in descending order (higher score = better rank).
+    Supports POSITION_REWARDED with the current experimental formula:
+    - original recommendation_list contributes 1 / rank
+    - fairness contributes 1 / rank
+    - category agents contribute the average of their 1 / rank scores
 
-    POSITION_REWARDED scoring:
-    - add score 1/rank from the original recommendation_list
-    - add score 1/rank from the fairness list, if present
-    - add the average category contribution, computed as:
-      (sum of 1/rank across category lists where the item appears) / number of category lists where it appears
+    Ties are broken by the original recommendation_list order.
 
-    Formula for an item i:
-
-      final_score(i) =
-          score_rec(i)
-        + score_fairness(i)
-        + avg_category_score(i)
-
-    where:
-      score_rec(i) = 1 / rank of i in recommendation_list
-      score_fairness(i) = 1 / rank of i in partial_lists["fairness"], or 0 if absent
-      avg_category_score(i) =
-          (sum over category lists c containing i of 1 / rank_c(i))
-          / (number of category lists containing i)
-
-    Category lists are all entries in partial_lists except "fairness".
-    Ties are broken using the original recommendation_list order:
-    if two items have the same final score, the item appearing earlier in
-    recommendation_list is ranked higher.
+    Returns the merged ranking as a JSON array string.
     """
-    print("\n🔧 Invoking merger tool...")
-
-    if merger_reward_type != MergerRewardType.POSITION_REWARDED:
-        raise ValueError(f"⚠️ Unsupported reward_type: {merger_reward_type}")
+    print("\n🧠 [ORCHESTRATOR] TOOL_MERGER_START")
 
     scores = defaultdict(float)
     category_score_sums = defaultdict(float)
     category_occurrence_counts = defaultdict(int)
     base_positions = {item: idx for idx, item in enumerate(recommendation_list)}
 
-    # Seed scores with recommendation_list positions (1-based).
     for rank, item in enumerate(recommendation_list, start=1):
         scores[item] += 1 / rank
 
     for agent, ranked_list in partial_lists.items():
         for rank, item in enumerate(ranked_list, start=1):
-            if agent == "fairness":
+            if agent == "fairness_agent_wrapper":
                 scores[item] += 1 / rank
             else:
                 category_score_sums[item] += 1 / rank
@@ -196,17 +244,37 @@ def merger(recommendation_list: list[str], partial_lists: dict[str, list[str]]) 
     for item, total_category_score in category_score_sums.items():
         scores[item] += total_category_score / category_occurrence_counts[item]
 
-    # Always descending order: higher score = better
     merged_ranking = sorted(
         scores.items(),
         key=lambda x: (-x[1], base_positions.get(x[0], float("inf")))
     )
     merged_items = [item for item, _ in merged_ranking]
+    merged_items = merged_items[:n_output_items] if n_output_items is not None else merged_items
 
-    return merged_items[:n_output_items] if n_output_items is not None else merged_items
+    return json.dumps(merged_items, ensure_ascii=False)
 
 
 ## Specialist agents' tools 
+
+def _filter_user_profile(user: dict) -> dict:
+    """Drop profile fields that should not be exposed by the tool."""
+    filtered_user = user.copy()
+
+    recent_interactions = filtered_user.get("recent_interactions")
+    if isinstance(recent_interactions, list):
+        filtered_recent_interactions = []
+        for interaction in recent_interactions[:MAX_RECENT_INTERACTIONS_IN_PROFILE]:
+            if isinstance(interaction, dict):
+                filtered_interaction = interaction.copy()
+                filtered_interaction.pop("item_id", None)
+                filtered_interaction.pop("timestamp", None)
+                filtered_recent_interactions.append(filtered_interaction)
+            else:
+                filtered_recent_interactions.append(interaction)
+        filtered_user["recent_interactions"] = filtered_recent_interactions
+
+    return filtered_user
+
 
 @tool
 def retrieve_user_profile(user_id: str):
@@ -230,42 +298,127 @@ def retrieve_user_profile(user_id: str):
             "profile": { ... full user profile ... }
         }
     """
-    print(f"\n🔧 Invoking retrieve_user_profile for user_id: {user_id}...")
+    print(f"\n🤖 [SPECIALIST] TOOL_RETRIEVE_USER_PROFILE_START user_id={user_id}")
 
     result = {"user_id": user_id, "found": False, "profile": None}
 
-    with open(PROFILES_PATH, "r", encoding="utf-8") as f:
-        for line in f:
-            try:
-                user = json.loads(line.strip())
-                if user.get("user_id") == user_id:
-                    result["found"] = True
-                    result["profile"] = user
-                    break 
-            except json.JSONDecodeError:
-                continue
+    cached_profile = _load_filtered_user_profile(user_id)
+    if cached_profile is not MISSING_PROFILE:
+        result["found"] = True
+        result["profile"] = cached_profile
 
     if result["found"]:
-        print(f"✅ User profile found for user_id: {user_id}")
+        print(f"🤖 [SPECIALIST] USER_PROFILE_FOUND user_id={user_id}")
     else:
-        print(f"⚠️ User profile NOT found for user_id: {user_id}")
+        print(f"⚠️ [SPECIALIST] USER_PROFILE_NOT_FOUND user_id={user_id}")
 
     return result
 
 
 @tool
 def retrieve_item_metadata_for_category(item_ids: list[str]):
-    """Retrieve item metadata for category agents (drops rating_number; average_rating not included)."""
-    return _retrieve_item_metadata(item_ids, drop_count=True)
+    """Retrieve item metadata for category agents."""
+    return _retrieve_item_metadata(item_ids, view="category")
 
 
 @tool
 def retrieve_item_metadata_for_heuristic(item_ids: list[str]):
-    """Retrieve item metadata for heuristic agents (average_rating not included)."""
-    return _retrieve_item_metadata(item_ids)
+    """Retrieve reduced item metadata for heuristic agents."""
+    return _retrieve_item_metadata(item_ids, view="heuristic")
 
 
-def _retrieve_item_metadata(item_ids: list[str], *, drop_count: bool=False):
+def _build_item_metadata_view(item: dict, *, view: str) -> dict | None:
+    """Build the metadata payload exposed by the tool for the requested view."""
+    raw_metadata = item.get("metadata")
+    if not isinstance(raw_metadata, dict):
+        return None
+
+    if view == "category":
+        payload = raw_metadata.copy()
+        payload.pop("store", None)
+        payload.pop("price", None)
+        payload["attributes"] = _filter_attributes(payload.get("attributes"))
+        category = payload.get("category")
+        if isinstance(category, dict):
+            filtered_category = category.copy()
+            filtered_category.pop("path", None)
+            payload["category"] = filtered_category
+        return payload
+
+    if view == "heuristic":
+        payload = {}
+        title = raw_metadata.get("title")
+        attributes = raw_metadata.get("attributes")
+        quality = item.get("quality")
+
+        if title is not None:
+            payload["title"] = title
+
+        filtered_attributes = _filter_attributes(attributes)
+        if isinstance(filtered_attributes, dict):
+            payload["attributes"] = filtered_attributes
+        elif filtered_attributes is not None:
+            payload["attributes"] = filtered_attributes
+
+        if isinstance(quality, dict):
+            payload["quality"] = quality.copy()
+        elif quality is not None:
+            payload["quality"] = quality
+
+        return payload
+
+    raise ValueError(f"Unknown metadata view: {view}")
+
+
+def _filter_attributes(attributes: dict | None) -> dict | None:
+    """Keep only whitelisted attribute keys in the tool payload."""
+    if not isinstance(attributes, dict):
+        return attributes
+
+    filtered_attributes = {}
+    for key, value in attributes.items():
+        if _normalize_attribute_key(key) in ATTRIBUTE_KEYS_KEEP_NORMALIZED:
+            filtered_attributes[key] = value
+
+    return filtered_attributes
+
+
+def _normalize_attribute_key(key: str) -> str:
+    """Normalize attribute keys to match case and singular/plural variants."""
+    normalized = re.sub(r"[^a-z0-9]+", " ", str(key).lower()).strip()
+    tokens = []
+    for token in normalized.split():
+        if token.endswith("ies") and len(token) > 3:
+            token = token[:-3] + "y"
+        elif token.endswith("s") and len(token) > 3 and not token.endswith("ss"):
+            token = token[:-1]
+        tokens.append(token)
+    return " ".join(tokens)
+
+
+def _load_attribute_keys_keep(path: Path) -> set[str]:
+    """Load the normalized whitelist of attribute keys to keep."""
+    if not path.exists():
+        raise FileNotFoundError(f"❌ Attribute keep file not found: {path}")
+
+    keep_keys = set()
+    with path.open("r", encoding="utf-8") as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if not line.strip():
+                continue
+            parts = line.split("\t", 1)
+            key = parts[1] if len(parts) == 2 else parts[0]
+            normalized_key = _normalize_attribute_key(key)
+            if normalized_key:
+                keep_keys.add(normalized_key)
+    return keep_keys
+
+
+ATTRIBUTE_KEYS_KEEP_NORMALIZED = _load_attribute_keys_keep(ATTRIBUTE_KEYS_KEEP_PATH)
+
+
+def _retrieve_item_metadata(item_ids: list[str], *, view: str):
     """
     Retrieve structured metadata for multiple items from a JSONL item store.
 
@@ -276,19 +429,16 @@ def _retrieve_item_metadata(item_ids: list[str], *, drop_count: bool=False):
     The store is in JSONL format, so the file is read line by line to avoid
     loading the entire file into memory.
 
-    Rating fields:
-    - average_rating is not present in the metadata file.
-    - rating_number can be removed (drop_count=True).
-
     Args:
         item_ids (list[str]): A list of item IDs to retrieve metadata for.
+        view (str): Output payload type. Supported values: "category", "heuristic".
 
     Returns:
         dict: A dictionary with a single key "items", containing a list of results.
               Each result is a dictionary with the following keys:
                   - "item_id" (str): The ID of the item.
                   - "found" (bool): True if metadata exists for the item, False otherwise.
-                  - "metadata" (dict or None): The item's metadata if found, None if not.
+                  - "metadata" (dict or None): Filtered metadata payload for the requested view.
 
     Example:
         >>> retrieve_item_metadata(["B0BQ7PNXSM", "B0ABC12345"])
@@ -307,30 +457,48 @@ def _retrieve_item_metadata(item_ids: list[str], *, drop_count: bool=False):
             ]
         }
     """
-    print("\n🔧 Invoking retrieve_item_metadata tool...")
+    print("\n🤖 [SPECIALIST] TOOL_RETRIEVE_ITEM_METADATA_START")
 
     results = {item_id: {"item_id": item_id, "found": False, "metadata": None} for item_id in item_ids}
-    needed_ids = set(item_ids) 
+    needed_asins_by_local = {}
 
-    with open(METADATA_PATH, "r", encoding="utf-8") as f:
-        for line in f:
-            try:
-                item = json.loads(line.strip())
-                parent_asin = item.get("item_id")
-                if parent_asin in needed_ids:
-                    results[parent_asin]["found"] = True
-                    # Remove rating fields from quality if present
-                    quality = item.get("quality")
-                    if isinstance(quality, dict):
-                        if drop_count:
-                            quality.pop("rating_number", None)
-                    results[parent_asin]["metadata"] = item
-                    needed_ids.remove(parent_asin)
-                    if not needed_ids:
-                        break
-            except json.JSONDecodeError:
-                continue
+    for item_id in item_ids:
+        asin_item_id = _to_asin(item_id)
+        cached_item = RAW_ITEM_METADATA_CACHE.get(asin_item_id, None)
+        if cached_item is MISSING_ITEM:
+            continue
+        if cached_item is not None:
+            results[item_id]["found"] = True
+            results[item_id]["metadata"] = _build_item_metadata_view(cached_item, view=view)
+            continue
+        needed_asins_by_local[item_id] = asin_item_id
+
+    if needed_asins_by_local:
+        asin_to_local_ids = defaultdict(list)
+        for local_item_id, asin_item_id in needed_asins_by_local.items():
+            asin_to_local_ids[asin_item_id].append(local_item_id)
+        remaining_asins = set(asin_to_local_ids)
+
+        with open(METADATA_PATH, "r", encoding="utf-8") as f:
+            for line in f:
+                try:
+                    item = json.loads(line.strip())
+                    parent_asin = item.get("item_id")
+                    if parent_asin in remaining_asins:
+                        RAW_ITEM_METADATA_CACHE[parent_asin] = item
+                        for local_item_id in asin_to_local_ids[parent_asin]:
+                            results[local_item_id]["found"] = True
+                            results[local_item_id]["metadata"] = _build_item_metadata_view(item, view=view)
+                        remaining_asins.remove(parent_asin)
+                        if not remaining_asins:
+                            break
+                except json.JSONDecodeError:
+                    continue
+
+        for missing_asin in remaining_asins:
+            RAW_ITEM_METADATA_CACHE[missing_asin] = MISSING_ITEM
 
     final_results = list(results.values())
-    print(f"✅ Retrieved metadata for {len(item_ids) - len(needed_ids)} items.")
+    found_items = sum(1 for result in final_results if result["found"])
+    print(f"🤖 [SPECIALIST] ITEM_METADATA_RETRIEVED found_items={found_items}")
     return {"items": final_results}

@@ -3,9 +3,7 @@
 data:
   recommendations:
     itemknn_path: data/recommendations/ItemKNN_200.tsv
-    userknn_path: "data/recommendations/UserKNN_200.tsv" 
-    bprmf_path: "data/recommendations/BPRMFBatch.tsv" 
-    multivae_path: "data/recommendations/MultiVAE.tsv"
+    userknn_path: "data/recommendations/UserKNN_200.tsv"         
 
   users_file_path: "data/processed/" # filename passed as argument
   item_count_mapping_path: "data/processed/item_count_mapping.json"
@@ -30,11 +28,11 @@ models:
 
   huggingface:
     llm:
-      model: "Qwen/Qwen3-14B" #14
-      max_new_tokens: 4096
+      model: "Qwen/Qwen3-30B-A3B-Instruct-2507" 
+      max_new_tokens: 4096 
       task: "text-generation"
     slm:
-      model: "Qwen/Qwen3-8B" #8
+      model: "Qwen/Qwen2.5-14B-Instruct" 
       max_new_tokens: 4096
       task: "text-generation"
   
@@ -52,20 +50,5 @@ heuristics:
 
 experimental_setup:
   seed: 42 
-
-  n_input_items: 200
+  n_input_items: 100
   n_output_items: null # use null for no cut
-
-  n_random_items: 3
-  n_most_popular_items: 5
-  n_least_popular_items: 5
-
-  merger_reward_type: "position_rewarded"  # position_rewarded | agent_weighted
-  agent_weights:
-    home_and_kitchen_agent_wrapper: 2
-    clothing_shoes_and_jewellery_agent_wrapper: 2
-    electronics_agent_wrapper: 2
-    health_and_household_agent_wrapper: 2
-    tools_and_home_improvement_agent_wrapper: 2
-    patio_lawn_and_garden_agent_wrapper: 2
-    fairness_agent_wrapper: 3

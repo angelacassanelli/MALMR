@@ -2,7 +2,7 @@
 """
 Merge per-method reranked TSVs (q1/q2/q3/q4) into a single TSV per method.
 
-Defaults to methods: itemknn, userknn, bprmf, multivae.
+Defaults to methods: itemknn and userknn.
 Outputs:
   - data/reranked/MALMR_<method>_user_quartiles_sampled.tsv
   - data/reranked/MALMR_<method>_user_quartiles_sampled_<prompt>.tsv (when --prompt is set)
@@ -18,7 +18,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-DEFAULT_METHODS = ["itemknn", "userknn", "bprmf", "multivae"]
+DEFAULT_METHODS = ["itemknn", "userknn"]
 RERANKED_DIR = Path("data/reranked")
 QUARTILES = ["q1", "q2", "q3", "q4"]
 PROMPTS = ["prompts_v1", "prompts_v2"]
@@ -71,7 +71,7 @@ def main() -> None:
         "--methods",
         nargs="+",
         default=DEFAULT_METHODS,
-        help="Methods to merge (default: itemknn userknn bprmf multivae).",
+        help="Methods to merge (default: itemknn and userknn).",
     )
     parser.add_argument(
         "--prompt",

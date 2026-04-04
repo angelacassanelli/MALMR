@@ -3,58 +3,261 @@ import time
 from requests.exceptions import ReadTimeout, ConnectionError, SSLError, ChunkedEncodingError
 from huggingface_hub.utils import HfHubHTTPError
 from langchain.tools import tool
+from utils import extract_ranked_items_from_text, validate_ranked_items
 
-def create_agent_wrappers(specialist_agents: dict) -> list:
+def create_agent_wrappers(specialist_agents: dict, validated_output_cache: dict | None = None) -> list:
     """
     Wrap each specialist agent as a LangChain tool.
 
     Args:
         specialist_agents (dict): mapping of agent_name -> agent instance
+        validated_output_cache (dict | None): per-user cache for validated wrapper outputs
 
     Returns:
         list: list of tool-wrapped specialist agents
     """
     specialist_tools = []
+    if validated_output_cache is None:
+        validated_output_cache = {}
 
     for agent_name, agent in specialist_agents.items():
         tool_name = f"{agent_name}_wrapper"
 
         def make_tool(agent, agent_name=agent_name, tool_name=tool_name):
+            def _error_response(error_type: str, message: str) -> str:
+                """Return a machine-readable wrapper failure payload."""
+                return json.dumps(
+                    {"error": {"type": error_type, "message": message}},
+                    ensure_ascii=False,
+                )
+
+            def _extract_expected_items(request_payload) -> list[str] | None:
+                """Best-effort extraction of the subset items expected in the specialist output."""
+                if isinstance(request_payload, dict):
+                    items = request_payload.get("items")
+                    if isinstance(items, list):
+                        return [str(item).strip() for item in items if str(item).strip()]
+                    return None
+
+                if isinstance(request_payload, str):
+                    try:
+                        parsed_payload = json.loads(request_payload)
+                    except json.JSONDecodeError:
+                        return None
+                    return _extract_expected_items(parsed_payload)
+
+                return None
+
+            def _extract_request_context(request_payload) -> tuple[str, list[str]] | None:
+                """Extract the cacheable user_id/items tuple from a wrapper request payload."""
+                if isinstance(request_payload, dict):
+                    user_id_value = request_payload.get("user_id")
+                    items = request_payload.get("items")
+                    if user_id_value is None or not isinstance(items, list):
+                        return None
+                    normalized_user_id = str(user_id_value).strip()
+                    normalized_items = [str(item).strip() for item in items if str(item).strip()]
+                    if not normalized_user_id or not normalized_items:
+                        return None
+                    return normalized_user_id, normalized_items
+
+                if isinstance(request_payload, str):
+                    try:
+                        parsed_payload = json.loads(request_payload)
+                    except json.JSONDecodeError:
+                        return None
+                    return _extract_request_context(parsed_payload)
+
+                return None
+
+            def _build_cache_key(request_payload) -> tuple[str, str, tuple[str, ...]] | None:
+                """Build a stable cache key for a validated wrapper output."""
+                request_context = _extract_request_context(request_payload)
+                if request_context is None:
+                    return None
+                normalized_user_id, normalized_items = request_context
+                return tool_name, normalized_user_id, tuple(normalized_items)
+
+            def _build_messages(
+                request_text: str,
+                validation_feedback: str | None = None,
+                expected_items: list[str] | None = None,
+            ) -> list[dict]:
+                """Build the message list for the specialist agent call."""
+                messages = [{"role": "user", "content": request_text}]
+                if validation_feedback:
+                    expected_items_text = json.dumps(expected_items, ensure_ascii=False) if expected_items else "[]"
+                    expected_count = len(expected_items) if expected_items else 0
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                "Your previous response was invalid. "
+                                f"Issue: {validation_feedback}. "
+                                'Return only valid JSON with the schema {"ranked_items": [...]} '
+                                f"containing exactly {expected_count} item IDs. "
+                                "Use ALL and ONLY the following allowed item IDs exactly once: "
+                                f"{expected_items_text}. "
+                                "Do not use item IDs mentioned anywhere else."
+                            ),
+                        }
+                    )
+                return messages
+
             @tool(name_or_callable=tool_name)
-            def _tool(request: str) -> str:
+            def _tool(
+                request: str | None = None,
+                user_id: str | None = None,
+                items: list[str] | None = None,
+            ) -> str:
                 """Wrapper tool to invoke the specialist agent."""
-                if isinstance(request, list):
-                    request = ", ".join(request)
-                elif isinstance(request, dict):
-                    request = json.dumps(request, ensure_ascii=False)
+                if request is None:
+                    if user_id is None or items is None:
+                        return _error_response("missing_request_payload", f"Error invoking {agent_name}: missing request payload")
+                    request_payload = {"user_id": user_id, "items": items}
+                else:
+                    request_payload = request
+
+                expected_items = _extract_expected_items(request_payload)
+                cache_key = _build_cache_key(request_payload)
+
+                if isinstance(request_payload, list):
+                    request_text = ", ".join(str(item) for item in request_payload)
+                elif isinstance(request_payload, dict):
+                    request_text = json.dumps(request_payload, ensure_ascii=False)
+                elif not isinstance(request_payload, str):
+                    request_text = str(request_payload)
+                else:
+                    request_text = request_payload
+
+                if cache_key is not None:
+                    cached_response = validated_output_cache.get(cache_key)
+                    if cached_response is not None:
+                        print(
+                            f"🤖 [SPECIALIST] WRAPPER_CACHE_HIT agent={agent_name} "
+                            f"user={cache_key[1]} items={len(cache_key[2])}"
+                        )
+                        return cached_response
 
                 max_request_retries = 10
+                max_validation_retries = 10
                 base_backoff_s = 30
                 backoff_s = base_backoff_s
+                request_attempts = 0
+                validation_attempts = 0
+                validation_feedback = None
 
-                for request_attempt in range(1, max_request_retries + 1):
+                while True:
                     try:
-                        print(f"🤖 Invoking {agent_name} with request: {request}")
+                        print(f"🤖 [SPECIALIST] WRAPPER_CALL agent={agent_name} request={request_text}")
                         result = agent.invoke({
-                            "messages": [{"role": "user", "content": request}]
+                            "messages": _build_messages(request_text, validation_feedback, expected_items)
                         })
-                        return result["messages"][-1].text
-                    except (ReadTimeout, TimeoutError, ConnectionError, SSLError, ChunkedEncodingError, HfHubHTTPError) as e:
+                        final_message = result["messages"][-1]
+                        result_text = getattr(final_message, "text", None)
+                        if result_text is None:
+                            result_text = getattr(final_message, "content", "")
+                        if not isinstance(result_text, str):
+                            result_text = str(result_text)
+
+                        if expected_items:
+                            ranked_items = extract_ranked_items_from_text(
+                                result_text,
+                                len(expected_items),
+                                allowed_items=expected_items,
+                                allow_id_fallback=False,
+                            )
+                            is_valid, invalid_reasons = validate_ranked_items(
+                                expected_items,
+                                ranked_items,
+                                len(expected_items),
+                            )
+                            if is_valid:
+                                normalized_response = json.dumps({"ranked_items": ranked_items}, ensure_ascii=False)
+                                if cache_key is not None:
+                                    validated_output_cache[cache_key] = normalized_response
+                                return normalized_response
+
+                            validation_attempts += 1
+                            validation_feedback = "; ".join(invalid_reasons)
+                            if validation_attempts >= max_validation_retries:
+                                break
+                            print(
+                                f"⚠️ [SPECIALIST] WRAPPER_INVALID_OUTPUT agent={agent_name} "
+                                f"attempt={validation_attempts}/{max_validation_retries} "
+                                f"reason=\"{validation_feedback}\""
+                            )
+                            continue
+
+                        return result_text
+                    except (ReadTimeout, TimeoutError, ConnectionError, SSLError, ChunkedEncodingError, HfHubHTTPError, json.JSONDecodeError) as e:
+                        request_attempts += 1
                         status = getattr(e, "response", None)
                         status_code = getattr(status, "status_code", None)
                         is_server_error = status_code is not None and 500 <= status_code < 600
                         is_timeout = isinstance(e, (ReadTimeout, TimeoutError))
                         is_network = isinstance(e, (ConnectionError, SSLError, ChunkedEncodingError))
-                        if not is_timeout and not is_server_error and not is_network:
-                            return f"\n❌ Error invoking {agent_name}: {e}"
-                        if request_attempt >= max_request_retries:
-                            return f"\n❌ Request error invoking {agent_name} after {max_request_retries} attempts: {type(e).__name__}: {e}"
+                        is_malformed_provider_response = isinstance(e, json.JSONDecodeError)
+                        if not is_timeout and not is_server_error and not is_network and not is_malformed_provider_response:
+                            print(
+                                f"❌ [SPECIALIST] WRAPPER_GIVEUP_REQUEST agent={agent_name} "
+                                f"attempts={request_attempts} error={type(e).__name__} message=\"{e}\""
+                            )
+                            return _error_response("request_error", f"Error invoking {agent_name}: {e}")
+                        if request_attempts >= max_request_retries:
+                            print(
+                                f"❌ [SPECIALIST] WRAPPER_GIVEUP_REQUEST agent={agent_name} "
+                                f"attempts={max_request_retries} error={type(e).__name__} message=\"{e}\""
+                            )
+                            return _error_response(
+                                "request_error",
+                                (
+                                    f"Request error invoking {agent_name} after "
+                                    f"{max_request_retries} attempts: {type(e).__name__}: {e}"
+                                ),
+                            )
                         print(
-                            f"⚠️ Request error invoking {agent_name} (attempt {request_attempt}/{max_request_retries}): "
-                            f"{type(e).__name__}. Retrying in {backoff_s}s..."
+                            f"⚠️ [SPECIALIST] WRAPPER_REQUEST_RETRY agent={agent_name} "
+                            f"attempt={request_attempts}/{max_request_retries} "
+                            f"error={type(e).__name__} retry_in_s={backoff_s}"
                         )
                         time.sleep(backoff_s)
                         backoff_s *= 2
+                    except Exception as e:
+                        print(
+                            f"❌ [SPECIALIST] WRAPPER_UNEXPECTED_ERROR agent={agent_name} "
+                            f"error={type(e).__name__} message=\"{e}\""
+                        )
+                        return _error_response(
+                            "unexpected_error",
+                            f"Unexpected error invoking {agent_name}: {type(e).__name__}: {e}",
+                        )
+
+                if expected_items and validation_attempts >= max_validation_retries:
+                    print(
+                        f"❌ [SPECIALIST] WRAPPER_GIVEUP_VALIDATION agent={agent_name} "
+                        f"attempts={max_validation_retries} reason=\"{validation_feedback}\""
+                    )
+                    return _error_response(
+                        "invalid_ranked_items",
+                        (
+                            f"Invalid output from {agent_name} after "
+                            f"{max_validation_retries} validation attempts: {validation_feedback}"
+                        ),
+                    )
+
+                print(
+                    f"❌ [SPECIALIST] WRAPPER_GIVEUP_NO_RESULT agent={agent_name} "
+                    f"request_attempts={request_attempts} validation_attempts={validation_attempts}"
+                )
+                return _error_response(
+                    "request_error",
+                    (
+                        f"Request loop ended for {agent_name} without a valid response "
+                        f"after {request_attempts} request attempts and "
+                        f"{validation_attempts} validation attempts."
+                    ),
+                )
 
             return _tool
 

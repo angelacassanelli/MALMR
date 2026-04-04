@@ -1,6 +1,7 @@
 from enum import Enum
 from langchain_ollama import ChatOllama
 import json
+import re
 from langchain_huggingface import ChatHuggingFace, HuggingFaceEndpoint, HuggingFacePipeline
 
 
@@ -91,18 +92,130 @@ def load_hf_local(model, task, max_new_tokens, temperature):
 
 
 def _patch_hf_tool_call_parser() -> None:
-    """Patch HF tool-call parser to handle double-encoded JSON args."""
+    """Patch HF tool-call parsing for textual tool calls in both invoke and stream paths."""
     try:
         import langchain_huggingface.chat_models.huggingface as hf_chat
     except Exception:
         return
 
-    original = getattr(hf_chat, "parse_tool_call", None)
-    if not callable(original):
+    if getattr(hf_chat, "_slmreranker_textual_tool_patch_applied", False):
         return
 
+    original_parse_tool_call = getattr(hf_chat, "parse_tool_call", None)
+    original_convert_dict_to_message = getattr(hf_chat, "_convert_dict_to_message", None)
+    original_convert_chunk_to_message_chunk = getattr(hf_chat, "_convert_chunk_to_message_chunk", None)
+    if (
+        not callable(original_parse_tool_call)
+        or not callable(original_convert_dict_to_message)
+        or not callable(original_convert_chunk_to_message_chunk)
+    ):
+        return
+
+    tool_call_pattern = re.compile(
+        r"<tool_call>\s*(\{.*?\})\s*</tool_call>",
+        flags=re.DOTALL,
+    )
+    fenced_json_pattern = re.compile(
+        r"```json\s*(.*?)\s*```",
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+
+    def _load_json_with_simple_balancing(text: str):
+        """Best-effort JSON loader for slightly truncated textual tool calls."""
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            open_braces = text.count("{")
+            close_braces = text.count("}")
+            open_brackets = text.count("[")
+            close_brackets = text.count("]")
+
+            if close_braces < open_braces or close_brackets < open_brackets:
+                balanced_text = (
+                    text
+                    + ("]" * max(open_brackets - close_brackets, 0))
+                    + ("}" * max(open_braces - close_braces, 0))
+                )
+                return json.loads(balanced_text)
+            raise
+
+    def _normalize_tool_args(arguments):
+        if isinstance(arguments, str):
+            try:
+                return json.loads(arguments)
+            except json.JSONDecodeError:
+                return arguments
+        return arguments
+
+    def _to_raw_tool_call(payload: dict, *, index: int) -> dict | None:
+        tool_name = payload.get("name")
+        if not tool_name:
+            return None
+
+        arguments = _normalize_tool_args(payload.get("arguments", {}))
+        return {
+            "id": payload.get("id", f"textual-tool-call-{index}"),
+            "index": payload.get("index", index),
+            "type": "function",
+            "function": {
+                "name": tool_name,
+                "arguments": json.dumps(arguments),
+            },
+        }
+
+    def _extract_tool_calls_from_content(content: str) -> tuple[list[dict], str]:
+        raw_tool_calls = []
+        content = content or ""
+        cleaned_content = content
+
+        for index, match in enumerate(tool_call_pattern.finditer(content)):
+            try:
+                payload = _load_json_with_simple_balancing(match.group(1))
+            except json.JSONDecodeError:
+                continue
+
+            raw_tool_call = _to_raw_tool_call(payload, index=index)
+            if raw_tool_call is not None:
+                raw_tool_calls.append(raw_tool_call)
+
+        if raw_tool_calls:
+            cleaned_content = tool_call_pattern.sub("", content).strip()
+            return raw_tool_calls, cleaned_content
+
+        candidates = []
+        stripped = content.strip()
+        if stripped:
+            candidates.append(stripped)
+        candidates.extend(block.strip() for block in fenced_json_pattern.findall(content))
+
+        for candidate in candidates:
+            try:
+                payload = _load_json_with_simple_balancing(candidate)
+            except json.JSONDecodeError:
+                continue
+
+            if isinstance(payload, dict):
+                raw_tool_call = _to_raw_tool_call(payload, index=0)
+                if raw_tool_call is not None:
+                    return [raw_tool_call], ""
+
+            if isinstance(payload, list):
+                for index, item in enumerate(payload):
+                    if not isinstance(item, dict):
+                        raw_tool_calls = []
+                        break
+                    raw_tool_call = _to_raw_tool_call(item, index=index)
+                    if raw_tool_call is None:
+                        raw_tool_calls = []
+                        break
+                    raw_tool_calls.append(raw_tool_call)
+                if raw_tool_calls:
+                    return raw_tool_calls, ""
+
+        return [], content
+
     def _parse_tool_call_with_double_json(raw_tool_call, *, partial=False, strict=False, return_id=True):
-        parsed = original(
+        parsed = original_parse_tool_call(
             raw_tool_call, partial=partial, strict=strict, return_id=return_id
         )
         if parsed and isinstance(parsed.get("args"), str):
@@ -110,12 +223,52 @@ def _patch_hf_tool_call_parser() -> None:
                 parsed_args = json.loads(parsed["args"])
                 parsed["args"] = parsed_args
                 tool_name = parsed.get("name", "unknown_tool")
-                print(f"⚠️ Patched tool args from string to dict for {tool_name}")
+                print(f"⚠️ [ORCHESTRATOR] TOOL_ARGS_PATCHED tool={tool_name}")
             except json.JSONDecodeError:
                 pass
         return parsed
 
+    def _convert_dict_to_message_with_textual_tool_calls(_dict):
+        if _dict.get("role") == "assistant" and not _dict.get("tool_calls"):
+            content = _dict.get("content", "") or ""
+            raw_tool_calls, cleaned_content = _extract_tool_calls_from_content(content)
+            if raw_tool_calls:
+                patched_dict = dict(_dict)
+                patched_dict["tool_calls"] = raw_tool_calls
+                patched_dict["content"] = cleaned_content
+                print(f"⚠️ [ORCHESTRATOR] TEXTUAL_TOOL_CALLS_RECOVERED source=assistant_content count={len(raw_tool_calls)}")
+                return original_convert_dict_to_message(patched_dict)
+        return original_convert_dict_to_message(_dict)
+
+    def _convert_chunk_to_message_chunk_with_textual_tool_calls(chunk, default_class):
+        try:
+            choice = chunk["choices"][0]
+            delta = choice["delta"]
+        except (KeyError, IndexError, TypeError):
+            return original_convert_chunk_to_message_chunk(chunk, default_class)
+
+        if delta.get("role") == "assistant" and not delta.get("tool_calls"):
+            content = delta.get("content", "") or ""
+            raw_tool_calls, cleaned_content = _extract_tool_calls_from_content(content)
+            if raw_tool_calls:
+                patched_chunk = dict(chunk)
+                patched_choices = list(chunk["choices"])
+                patched_choice = dict(choice)
+                patched_delta = dict(delta)
+                patched_delta["tool_calls"] = raw_tool_calls
+                patched_delta["content"] = cleaned_content
+                patched_choice["delta"] = patched_delta
+                patched_choices[0] = patched_choice
+                patched_chunk["choices"] = patched_choices
+                print(f"⚠️ [ORCHESTRATOR] TEXTUAL_TOOL_CALLS_RECOVERED source=assistant_stream_chunk count={len(raw_tool_calls)}")
+                return original_convert_chunk_to_message_chunk(patched_chunk, default_class)
+
+        return original_convert_chunk_to_message_chunk(chunk, default_class)
+
     hf_chat.parse_tool_call = _parse_tool_call_with_double_json
+    hf_chat._convert_dict_to_message = _convert_dict_to_message_with_textual_tool_calls
+    hf_chat._convert_chunk_to_message_chunk = _convert_chunk_to_message_chunk_with_textual_tool_calls
+    hf_chat._slmreranker_textual_tool_patch_applied = True
 
 
 def load_models(config):
@@ -179,7 +332,7 @@ def load_models(config):
             if not all([model_name, num_ctx, num_predict]):
                 raise ValueError(f"❌ Missing keys for '{model}' in backend '{backend}'")
             
-            print(f"🔍 Loading model: {model_name}")
+            print(f"🧠 [ORCHESTRATOR] MODEL_LOADING name={model_name}")
             
             loaded_models.append(load_ollama(model_name, num_ctx, num_predict, temperature))
         llm, slm = loaded_models
@@ -200,7 +353,7 @@ def load_models(config):
             if not all([model_name, max_new_tokens, task]):
                 raise ValueError(f"❌ Missing keys for '{model}' in backend '{backend}'")
             
-            print(f"🔍 Loading model: {model_name}")
+            print(f"🧠 [ORCHESTRATOR] MODEL_LOADING name={model_name}")
 
             if backend == Backend.HF_REMOTE:
                 loaded_models.append(load_hf_remote(model_name, task, max_new_tokens, temperature))
@@ -212,6 +365,5 @@ def load_models(config):
     else:
         raise ValueError(f"❌ Unknown model backend: {backend}")
         
-    print(f"✅ Models loaded using {backend} backend")
+    print(f"🧠 [ORCHESTRATOR] MODELS_LOADED backend={backend}")
     return llm, slm
-

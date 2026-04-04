@@ -190,10 +190,10 @@ def histogram_to_string(hist: Dict[int, int]) -> str:
     return "|".join(f"{k}:{hist[k]}" for k in sorted(hist))
 
 
-def unique_items_in_rankings(ordered: Dict[str, List[str]]) -> set[str]:
+def unique_items_in_rankings(ordered: Dict[str, List[str]], *, k: int | None = None) -> set[str]:
     items = set()
     for ranked_items in ordered.values():
-        items.update(ranked_items)
+        items.update(ranked_items if k is None else ranked_items[:k])
     return items
 
 
@@ -251,7 +251,7 @@ def main() -> None:
     if not ordered:
         raise ValueError(f"No rankings found in backbone file for selected users: {backbone_path}")
 
-    method_items = unique_items_in_rankings(ordered)
+    method_items = unique_items_in_rankings(ordered, k=args.topk)
     if not method_items:
         raise ValueError(f"No items found in backbone file for selected users: {backbone_path}")
     least_pop_sets = build_least_popular_sets(users_stem, backbone_stem, method_items, item_counts)
@@ -296,7 +296,7 @@ def main() -> None:
                 ]
             )
 
-    print(f"Saved avg position top100 metrics to: {out_path}")
+    print(f"Saved avg position top{args.topk} metrics to: {out_path}")
 
 
 if __name__ == "__main__":

@@ -3,6 +3,8 @@ from collections import defaultdict
 import json
 import re
 
+JSON_DECODER = json.JSONDecoder()
+
 
 def format_duration(seconds: float) -> str:
     """Return a human-readable duration string (h m s)."""
@@ -20,41 +22,118 @@ def format_duration(seconds: float) -> str:
     return " ".join(parts)
 
 
-def extract_ranked_items_from_text(text: str, max_items: int):
-    """
-    Extract ranked item_ids from a free-form LLM response.
-    Supports JSON lists/objects or raw text with item IDs (ASIN-like).
-    """
-    if not text:
-        return []
+def build_local_item_id_maps(item_ids: list[str]) -> tuple[dict[str, str], dict[str, str]]:
+    """Create stable per-user local IDs for an ordered list of item IDs."""
+    width = max(3, len(str(len(item_ids))))
+    asin_to_local = {}
+    local_to_asin = {}
 
-    # 1) Try to extract from ```json ... ``` blocks
+    for idx, item_id in enumerate(item_ids, start=1):
+        normalized_item_id = str(item_id).strip()
+        if normalized_item_id in asin_to_local:
+            raise ValueError(f"Duplicate item ID in recommendation list: {normalized_item_id}")
+
+        local_id = f"ID{idx:0{width}d}"
+        asin_to_local[normalized_item_id] = local_id
+        local_to_asin[local_id] = normalized_item_id
+
+    return asin_to_local, local_to_asin
+
+
+def map_item_ids(item_ids: list[str], item_id_map: dict[str, str]) -> list[str]:
+    """Map a list of item IDs using the provided dictionary, preserving order."""
+    return [item_id_map.get(str(item_id).strip(), str(item_id).strip()) for item_id in item_ids]
+
+
+def _extract_ranked_items_from_data(data, max_items: int):
+    """Extract ranked items from a parsed JSON value."""
+    if isinstance(data, list):
+        return [str(x).strip() for x in data][:max_items]
+
+    if isinstance(data, dict):
+        value = data.get("ranked_items")
+        if isinstance(value, list):
+            return [str(x).strip() for x in value][:max_items]
+
+    return None
+
+
+def _iter_json_values(text: str):
+    """Yield JSON values found in free-form text without greedy bracket matching."""
+    idx = 0
+    text_len = len(text)
+
+    while idx < text_len:
+        if text[idx] not in "[{":
+            idx += 1
+            continue
+
+        try:
+            data, end = JSON_DECODER.raw_decode(text[idx:])
+        except json.JSONDecodeError:
+            idx += 1
+            continue
+
+        yield data
+        idx += max(end, 1)
+
+
+def _extract_ranked_items_from_json_text(text: str, max_items: int):
+    """Extract ranked items from the last valid JSON content embedded in text."""
+    if not text:
+        return None
+
+    last_extracted = None
+
     code_blocks = re.findall(r"```json\s*([\s\S]*?)```", text, flags=re.IGNORECASE)
     for block in code_blocks:
         try:
             data = json.loads(block)
-            if isinstance(data, list):
-                return [str(x).strip() for x in data][:max_items]
-            if isinstance(data, dict):
-                for key in ["items", "ranking", "ranked_items", "list"]:
-                    if key in data and isinstance(data[key], list):
-                        return [str(x).strip() for x in data[key]][:max_items]
         except Exception:
-            pass
+            continue
+        extracted = _extract_ranked_items_from_data(data, max_items)
+        if extracted is not None:
+            last_extracted = extracted
 
-    # 2) Try to parse the first JSON-like list in text
-    list_match = re.search(r"\[[\s\S]*\]", text)
-    if list_match:
-        list_text = list_match.group(0)
-        try:
-            data = json.loads(list_text)
-            if isinstance(data, list):
-                return [str(x).strip() for x in data][:max_items]
-        except Exception:
-            pass
+    for data in _iter_json_values(text):
+        extracted = _extract_ranked_items_from_data(data, max_items)
+        if extracted is not None:
+            last_extracted = extracted
 
-    # 3) Fallback: extract ASIN-like tokens (10 chars, alnum, uppercase only)
-    items = re.findall(r"\\b[A-Z0-9]{10}\\b", text)
+    return last_extracted
+
+
+def extract_ranked_items_from_text(
+    text: str,
+    max_items: int,
+    allowed_items: list[str] | None = None,
+    allow_id_fallback: bool = False,
+):
+    """
+    Extract ranked item_ids from a free-form LLM response.
+
+    By default, only valid JSON objects/lists are accepted. Optional token fallback
+    is available for legacy callers that explicitly opt in.
+    """
+    if not text:
+        return []
+
+    extracted = _extract_ranked_items_from_json_text(text, max_items)
+    if extracted is not None:
+        return extracted
+
+    if not allow_id_fallback:
+        return []
+
+    if allowed_items:
+        allowed_items_set = {str(item).strip() for item in allowed_items if str(item).strip()}
+        items = []
+        for token in re.findall(r"\b[A-Za-z0-9_]+\b", text):
+            if token in allowed_items_set:
+                items.append(token)
+    else:
+        items = re.findall(r"\b[A-Z0-9]{10}\b", text)
+
     seen = set()
     ordered = []
     for it in items:
@@ -65,6 +144,64 @@ def extract_ranked_items_from_text(text: str, max_items: int):
         if len(ordered) >= max_items:
             break
     return ordered
+
+
+def extract_partial_lists_from_text(text: str):
+    """
+    Extract partial_lists from a free-form LLM response.
+    Supports either:
+    - {"partial_lists": {...}}
+    - a raw dict whose values are ranked item lists
+
+    Returns None unless the extracted structure is exactly:
+    dict[str, list[str]]
+    """
+    if not text:
+        return None
+
+    def _normalize_partial_lists(data):
+        if not isinstance(data, dict) or not data:
+            return None
+
+        normalized = {}
+        for key, value in data.items():
+            if not isinstance(key, str):
+                return None
+            if not isinstance(value, list):
+                return None
+
+            normalized_items = []
+            for item in value:
+                if not isinstance(item, str):
+                    return None
+                item = item.strip()
+                if not item:
+                    return None
+                normalized_items.append(item)
+
+            normalized[key] = normalized_items
+
+        return normalized
+
+    code_blocks = re.findall(r"```json\s*([\s\S]*?)```", text, flags=re.IGNORECASE)
+    candidates = code_blocks + [text]
+
+    for candidate in candidates:
+        candidate = candidate.strip()
+        if not candidate:
+            continue
+
+        for data in _iter_json_values(candidate):
+            if isinstance(data, dict) and "partial_lists" in data:
+                normalized = _normalize_partial_lists(data["partial_lists"])
+                if normalized is not None:
+                    return normalized
+
+            normalized = _normalize_partial_lists(data)
+            if normalized is not None:
+                return normalized
+
+    return None
 
 
 def extract_items_for_sampled_users(recommendations_file, sampled_users_file, n_input_items):
@@ -85,7 +222,7 @@ def extract_items_for_sampled_users(recommendations_file, sampled_users_file, n_
 
     sampled_users = users_df["user_id"].astype(str).unique().tolist()
     sampled_users_set = set(sampled_users)
-    print(f"📌 Loaded {len(sampled_users_set)} sampled users from {sampled_users_file}")
+    print(f"🧠 [ORCHESTRATOR] SAMPLED_USERS_LOADED count={len(sampled_users_set)} file={sampled_users_file}")
 
     user_items = defaultdict(list)
     with open(recommendations_file, "r", encoding="utf-8") as f:
@@ -99,7 +236,7 @@ def extract_items_for_sampled_users(recommendations_file, sampled_users_file, n_
             if user in sampled_users_set:
                 user_items[user].append(item)
     if skipped:
-        print(f"⚠️ Skipped {skipped} malformed lines in {recommendations_file}")
+        print(f"⚠️ [ORCHESTRATOR] RECOMMENDATION_LINES_SKIPPED count={skipped} file={recommendations_file}")
 
     sampled_data = {}
     for user in sampled_users:
@@ -107,17 +244,17 @@ def extract_items_for_sampled_users(recommendations_file, sampled_users_file, n_
         total_items = len(items)
 
         if total_items == 0:
-            print(f"⚠️ User {user} not found in recommendations file")
+            print(f"⚠️ [ORCHESTRATOR] USER_RECOMMENDATIONS_MISSING user={user}")
             sampled_data[user] = ""
             continue
 
         if total_items < n_input_items:
-            print(f"⚠️ Requested {n_input_items} but user {user} has only {total_items} items: using all available items")
+            print(f"⚠️ [ORCHESTRATOR] USER_RECOMMENDATIONS_SHORT user={user} requested={n_input_items} available={total_items}")
             items_for_user = items
         else:
             items_for_user = items[:n_input_items]
 
-        print(f"🔍 User {user}: {len(items_for_user)} items")
+        print(f"🧠 [ORCHESTRATOR] USER_INPUT_ITEMS user={user} count={len(items_for_user)}")
         sampled_data[user] = ", ".join(items_for_user)
 
     return sampled_data

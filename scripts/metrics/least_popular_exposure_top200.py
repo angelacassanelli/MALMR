@@ -1,5 +1,5 @@
 """
-Compute least-popular exposure metrics on top-20 and on a configurable top-k for a recommendation file.
+Compute least-popular exposure metrics on a configurable top-k for a recommendation file.
 
 Differences from least_popular_exposure.py:
   - works only on a recommendation file (no MALMR or reranked inputs required)
@@ -11,7 +11,6 @@ Differences from least_popular_exposure.py:
       least-popular set is all unique items that appear in the filtered recommendation lists
 
 Outputs:
-  - data/metrics/least_popular_exposure_top20/least_popular_exposure_top20_<backbone_file_stem>_<users_file>.tsv
   - data/metrics/least_popular_exposure_top<k>/least_popular_exposure_top<k>_<backbone_file_stem>_<users_file>.tsv
 """
 
@@ -27,7 +26,6 @@ from typing import Dict, List, Tuple
 
 DATA_PROCESSED = Path("data/processed")
 DATA_RECOMMENDATIONS = Path("data/recommendations")
-DATA_METRICS_TOP20 = Path("data/metrics/least_popular_exposure_top20")
 DATA_METRICS_TOP_PREFIX = Path("data/metrics")
 
 ITEM_COUNT_MAPPING = DATA_PROCESSED / "item_count_mapping.json"
@@ -199,10 +197,10 @@ def histogram_to_string(hist: Dict[int, int]) -> str:
     return "|".join(f"{k}:{hist[k]}" for k in sorted(hist))
 
 
-def unique_items_in_rankings(ordered: Dict[str, List[str]]) -> set[str]:
+def unique_items_in_rankings(ordered: Dict[str, List[str]], *, k: int | None = None) -> set[str]:
     items = set()
     for ranked_items in ordered.values():
-        items.update(ranked_items)
+        items.update(ranked_items if k is None else ranked_items[:k])
     return items
 
 
@@ -232,7 +230,7 @@ def build_least_popular_sets(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Compute least-popular exposure metrics on top-20 and top-k.")
+    parser = argparse.ArgumentParser(description="Compute least-popular exposure metrics on top-k.")
     parser.add_argument("--backbone-file", required=True, help="Recommendation file path/name (e.g. userknn_200.tsv).")
     parser.add_argument("--users-file", required=True, help="Users cohort stem/path (e.g. user_quartiles_sampled).")
     parser.add_argument("--topk", type=int, default=200, help="Main cutoff K for exposure@K output.")
@@ -244,14 +242,12 @@ def main() -> None:
     backbone_stem = backbone_path.stem
     if args.topk <= 0:
         raise ValueError("--topk must be > 0")
-    out_top20_path = DATA_METRICS_TOP20 / f"least_popular_exposure_top20_{backbone_stem}_{users_stem}.tsv"
     main_metrics_dir = DATA_METRICS_TOP_PREFIX / f"least_popular_exposure_top{args.topk}"
     out_topk_path = main_metrics_dir / f"least_popular_exposure_top{args.topk}_{backbone_stem}_{users_stem}.tsv"
 
     if not backbone_path.exists():
         raise FileNotFoundError(f"Missing backbone file: {backbone_path}")
 
-    DATA_METRICS_TOP20.mkdir(parents=True, exist_ok=True)
     main_metrics_dir.mkdir(parents=True, exist_ok=True)
     users_filter = load_users(users_file_path)
     if not users_filter:
@@ -262,32 +258,13 @@ def main() -> None:
     if not ordered:
         raise ValueError(f"No rankings found in backbone file for selected users: {backbone_path}")
 
-    method_items = unique_items_in_rankings(ordered)
+    method_items = unique_items_in_rankings(ordered, k=args.topk)
     if not method_items:
         raise ValueError(f"No items found in backbone file for selected users: {backbone_path}")
     least_pop_sets = build_least_popular_sets(users_stem, backbone_stem, method_items, item_counts)
 
-    with (
-        out_top20_path.open("w", encoding="utf-8", newline="") as out20_f,
-        out_topk_path.open("w", encoding="utf-8", newline="") as outk_f,
-    ):
-        writer20 = csv.writer(out20_f, delimiter="\t")
+    with out_topk_path.open("w", encoding="utf-8", newline="") as outk_f:
         writerk = csv.writer(outk_f, delimiter="\t")
-        writer20.writerow(
-            [
-                "users_file",
-                "least_popular_rule",
-                "least_popular_items",
-                "file",
-                "exposure_top20_count",
-                "exposure_top20_ratio",
-                "exposure_top20_upper_bound_count",
-                "exposure_top20_upper_bound_ratio",
-                "items_with_exposure_top20",
-                "items_without_exposure_top20",
-                "exposure_per_item_histogram_top20",
-            ]
-        )
         writerk.writerow(
             [
                 "users_file",
@@ -305,23 +282,7 @@ def main() -> None:
         )
 
         for rule, least_pop in least_pop_sets:
-            metrics20 = compute_exposure_topk(ordered, least_pop, 20)
             metricsk = compute_exposure_topk(ordered, least_pop, args.topk)
-            writer20.writerow(
-                [
-                    users_stem,
-                    rule,
-                    len(least_pop),
-                    backbone_path.name,
-                    metrics20.exposure_topk_count,
-                    f"{metrics20.exposure_topk_ratio:.6f}",
-                    metrics20.exposure_topk_upper_bound_count,
-                    f"{metrics20.exposure_topk_upper_bound_ratio:.6f}",
-                    metrics20.items_with_exposure,
-                    metrics20.items_without_exposure,
-                    histogram_to_string(metrics20.exposure_per_item_histogram),
-                ]
-            )
             writerk.writerow(
                 [
                     users_stem,
@@ -338,7 +299,6 @@ def main() -> None:
                 ]
             )
 
-    print(f"Saved least-popular exposure top20 metrics to: {out_top20_path}")
     print(f"Saved least-popular exposure top{args.topk} metrics to: {out_topk_path}")
 
 

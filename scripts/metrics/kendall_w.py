@@ -38,13 +38,11 @@ DATA_METRICS = Path("data/metrics/kendall/w")
 
 TOP_N = 20
 PROMPT_VARIANTS = ["prompts_v1", "prompts_v2"]
-METHODS = ["itemknn", "userknn", "bprmf", "multivae"]
+METHODS = ["itemknn", "userknn"]
 
 METHOD_FILES = {
     "itemknn": DATA_RECOMMENDATIONS / "ItemKNN.tsv",
-    "userknn": DATA_RECOMMENDATIONS / "UserKNN.tsv",
-    "bprmf": DATA_RECOMMENDATIONS / "BPRMFBatch.tsv",
-    "multivae": DATA_RECOMMENDATIONS / "MultiVAE.tsv",
+    "userknn": DATA_RECOMMENDATIONS / "UserKNN.tsv"    
 }
 
 BASELINES_BY_METHOD = {
@@ -59,9 +57,7 @@ BASELINES_BY_METHOD = {
         DATA_BASELINES / "UserKNN_Random.tsv",
         DATA_BASELINES / "UserKNN_RxQuAD.tsv",
         DATA_BASELINES / "UserKNN_xQuAD.tsv",
-    ],
-    "bprmf": [],
-    "multivae": [],
+    ]
 }
 
 
