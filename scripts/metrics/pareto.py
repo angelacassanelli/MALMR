@@ -12,15 +12,22 @@ OUTDIR.mkdir(parents=True, exist_ok=True)
 # =========================================================
 # COLORS
 # =========================================================
-POWDER_BLUE = "#7FA6C7"   # Pareto-optimal
-ICE_BLUE = "#DCE8F2"      # non Pareto
-DEEP_BLUE = "#2A3B4C"      # MALMR border
+POWDER_BLUE = "#86B3D7"   # Pareto-optimal
+ICE_BLUE = "#EAF5FC"      # non Pareto
+DEEP_BLUE = "#416885"      # MALMR border
 
 # =========================================================
 # FONT
 # =========================================================
+quicksand_font = Path.home() / "Library" / "Fonts" / "Quicksand-VariableFont_wght.ttf"
+if quicksand_font.exists():
+    # Register the local font file explicitly so PDF export does not depend on
+    # Matplotlib/fontconfig cache discovery.
+    font_manager.fontManager.addfont(quicksand_font)
+
 available_fonts = {f.name for f in font_manager.fontManager.ttflist}
 if "Quicksand" in available_fonts:
+    print("Using 'Quicksand' font for plots.")
     plt.rcParams["font.family"] = "Quicksand"
 
 # =========================================================
@@ -31,11 +38,11 @@ plt.rcParams["axes.spines.right"] = False
 plt.rcParams["axes.linewidth"] = 0.8
 
 TITLE_SIZE = 30
-AXIS_SIZE = 20
+AXIS_SIZE = 16
 TICK_SIZE = 16
-LABEL_SIZE = 16
-MARKER_SIZE = 150
-MALMR_MARKER_SIZE = 300
+LABEL_SIZE = 14
+MARKER_SIZE = 250
+MALMR_MARKER_SIZE = 500
 
 # =========================================================
 # METHODS / LABELS / MARKERS
@@ -347,7 +354,7 @@ def plot_pareto(scenario, backbone, cutoff):
     ax.set_ylabel(y_axis_label(cutoff), fontsize=AXIS_SIZE)
 
     # light grid
-    ax.grid(True, alpha=0.1, linewidth=0.5)
+    ax.grid(True, alpha=0.25, linewidth=0.5)
 
     # automatic scales with margins
     xs = [p[1] for p in points]
