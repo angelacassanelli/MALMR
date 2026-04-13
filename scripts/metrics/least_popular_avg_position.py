@@ -1,8 +1,8 @@
 """
 Compute average position of least-popular items for one method and one users-file cohort.
 
-Input MALMR file is built from CLI args as:
-  data/reranked/MALMR_<method>_<users_file>[ _<prompt>].tsv
+Input MALMR file is resolved from CLI args as:
+  data/reranked/MALMR_<method>_<users_file>[ _<prompt>][ _<run_suffix>].tsv
 
 Least-popular item selection:
   - users_file contains "user_quartiles" or "users_with_least_popular_interactions":
@@ -11,7 +11,7 @@ Least-popular item selection:
       use items listed in data/processed/least_popular_items_for_recommendations_<method>.tsv.
 
 Outputs:
-  - data/metrics/avg_position/least_popular_avg_position_<method>_<users_file>[ _<prompt>].tsv
+  - data/metrics/avg_position/least_popular_avg_position_<method>_<users_file>[ _<prompt>][ _<run_suffix>].tsv
 
 Output columns and meaning:
   - users_file:
@@ -57,7 +57,7 @@ Run:
   python3 scripts/metrics/least_popular_avg_position.py \
     --method itemknn \
     --users-file user_quartiles_sampled \
-    --prompt prompts_v2
+    --prompt prompts_v3
 """
 
 from __future__ import annotations
@@ -79,7 +79,8 @@ DATA_METRICS = Path("data/metrics/avg_position")
 ITEM_COUNT_MAPPING = DATA_PROCESSED / "item_count_mapping.json"
 LEAST_ITEMS_OUTPUT_PREFIX = DATA_PROCESSED / "least_popular_items_for_recommendations_"
 LEAST_POPULAR_PERCENTAGES = [5, 10, 15]
-PROMPT_VARIANTS = ["prompts_v1", "prompts_v2"]
+DEFAULT_PROMPT = "prompts_v3"
+PROMPT_VARIANTS = ["prompts_v1", "prompts_v2", "prompts_v3"]
 METHODS = ["itemknn", "userknn"]
 
 INPUT_METHOD_FILES = {
@@ -134,6 +135,26 @@ def resolve_users_file_path(value: str) -> Path:
         if p.exists():
             return p
     raise FileNotFoundError(f"Missing users file: {value}")
+
+
+def resolve_malmr_paths(method: str, users_stem: str, prompt: str | None) -> List[Tuple[Path, str]]:
+    prompt_suffix = f"_{prompt}" if prompt else ""
+    base_stem = f"MALMR_{method}_{users_stem}{prompt_suffix}"
+    resolved_by_suffix: Dict[str, Path] = {}
+
+    exact = DATA_RERANKED / f"{base_stem}.tsv"
+    if exact.exists():
+        resolved_by_suffix[""] = exact
+
+    for match in sorted(
+        p for p in DATA_RERANKED.glob(f"{base_stem}_*.tsv")
+        if p.is_file() and not p.name.endswith("_error_counts.tsv")
+    ):
+        resolved_by_suffix[match.stem[len(base_stem):]] = match
+
+    if not resolved_by_suffix:
+        raise FileNotFoundError(f"Missing MALMR reference file matching: {DATA_RERANKED / (base_stem + '*.tsv')}")
+    return [(path, suffix) for suffix, path in sorted(resolved_by_suffix.items())]
 
 
 def load_item_counts(path: Path) -> Dict[str, int]:
@@ -302,7 +323,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Compute least-popular avg-position metrics.")
     parser.add_argument("--method", choices=METHODS, required=True)
     parser.add_argument("--users-file", required=True, help="Users cohort stem/path (e.g. user_quartiles_sampled).")
-    parser.add_argument("--prompt", choices=PROMPT_VARIANTS, default=None)
+    parser.add_argument("--prompt", choices=PROMPT_VARIANTS, default=DEFAULT_PROMPT)
     args = parser.parse_args()
 
     method = args.method
@@ -310,12 +331,8 @@ def main() -> None:
     users_file_path = resolve_users_file_path(args.users_file)
     prompt_suffix = f"_{args.prompt}" if args.prompt else ""
 
-    ref_path = DATA_RERANKED / f"MALMR_{method}_{users_stem}{prompt_suffix}.tsv"
     method_path = INPUT_METHOD_FILES[method]
-    avg_out = DATA_METRICS / f"least_popular_avg_position_{method}_{users_stem}{prompt_suffix}.tsv"
 
-    if not ref_path.exists():
-        raise FileNotFoundError(f"Missing MALMR reference file: {ref_path}")
     if not method_path.exists():
         raise FileNotFoundError(f"Missing method file: {method_path}")
 
@@ -325,99 +342,103 @@ def main() -> None:
         raise ValueError(f"No users found in users file: {users_file_path}")
 
     item_counts = load_item_counts(ITEM_COUNT_MAPPING)
-    method_items = iter_items_in_file(ref_path)
-    if not method_items:
-        raise ValueError(f"No items found in reference file: {ref_path}")
-    least_pop_sets = build_least_popular_sets(users_stem, method, method_items, item_counts)
+    rec_ordered = order_rankings(load_rankings(method_path, users_filter=users_filter))
+    baseline_ordered = []
+    for bpath in BASELINES_BY_METHOD.get(method, []):
+        if bpath.exists():
+            baseline_ordered.append((bpath, order_rankings(load_rankings(bpath, users_filter=users_filter))))
 
-    with avg_out.open("w", encoding="utf-8", newline="") as avg_f:
-        w = csv.writer(avg_f, delimiter="\t")
-        rec_ordered = order_rankings(load_rankings(method_path, users_filter=users_filter))
-        malmr_ordered = order_rankings(load_rankings(ref_path, users_filter=users_filter))
-        baseline_ordered = []
-        for bpath in BASELINES_BY_METHOD.get(method, []):
-            if bpath.exists():
-                baseline_ordered.append((bpath, order_rankings(load_rankings(bpath, users_filter=users_filter))))
-
-        w.writerow(
-            [
-                "users_file",
-                "least_popular_rule",
-                "least_popular_items",
-                "file",
-                "least_pop_count",
-                "avg_position",
-                "avg_position_global",
-                "avg_position_upper_bound",
-                "avg_position_upper_bound_global",
-                "lists_total",
-                "lists_with_least_pop",
-                "lists_with_zero_least_pop",
-                "least_pop_per_list_histogram",
-            ]
+    for ref_path, malmr_variant_suffix in resolve_malmr_paths(method, users_stem, args.prompt):
+        avg_out = DATA_METRICS / (
+            f"least_popular_avg_position_{method}_{users_stem}{prompt_suffix}{malmr_variant_suffix}.tsv"
         )
+        method_items = iter_items_in_file(ref_path)
+        if not method_items:
+            raise ValueError(f"No items found in reference file: {ref_path}")
+        least_pop_sets = build_least_popular_sets(users_stem, method, method_items, item_counts)
+        malmr_ordered = order_rankings(load_rankings(ref_path, users_filter=users_filter))
 
-        for rule, least_pop in least_pop_sets:
-            least_count = len(least_pop)
-            rec_avg = compute_avg_position_top20(rec_ordered, least_pop)
+        with avg_out.open("w", encoding="utf-8", newline="") as avg_f:
+            w = csv.writer(avg_f, delimiter="\t")
             w.writerow(
                 [
-                    users_stem,
-                    rule,
-                    least_count,
-                    method_path.name,
-                    rec_avg.least_pop_count,
-                    f"{rec_avg.avg_position_global:.6f}" if rec_avg.avg_position_global is not None else "NA",
-                    f"{rec_avg.avg_position_global:.6f}" if rec_avg.avg_position_global is not None else "NA",
-                    f"{rec_avg.avg_position_upper_bound_global:.6f}" if rec_avg.avg_position_upper_bound_global is not None else "NA",
-                    f"{rec_avg.avg_position_upper_bound_global:.6f}" if rec_avg.avg_position_upper_bound_global is not None else "NA",
-                    rec_avg.lists_total,
-                    rec_avg.lists_with_least_pop,
-                    rec_avg.per_list_histogram.get(0, 0),
-                    histogram_to_string(rec_avg.per_list_histogram),
+                    "users_file",
+                    "least_popular_rule",
+                    "least_popular_items",
+                    "file",
+                    "least_pop_count",
+                    "avg_position",
+                    "avg_position_global",
+                    "avg_position_upper_bound",
+                    "avg_position_upper_bound_global",
+                    "lists_total",
+                    "lists_with_least_pop",
+                    "lists_with_zero_least_pop",
+                    "least_pop_per_list_histogram",
                 ]
             )
 
-            malmr_avg = compute_avg_position_top20(malmr_ordered, least_pop)
-            w.writerow(
-                [
-                    users_stem,
-                    rule,
-                    least_count,
-                    ref_path.name,
-                    malmr_avg.least_pop_count,
-                    f"{malmr_avg.avg_position_global:.6f}" if malmr_avg.avg_position_global is not None else "NA",
-                    f"{malmr_avg.avg_position_global:.6f}" if malmr_avg.avg_position_global is not None else "NA",
-                    f"{malmr_avg.avg_position_upper_bound_global:.6f}" if malmr_avg.avg_position_upper_bound_global is not None else "NA",
-                    f"{malmr_avg.avg_position_upper_bound_global:.6f}" if malmr_avg.avg_position_upper_bound_global is not None else "NA",
-                    malmr_avg.lists_total,
-                    malmr_avg.lists_with_least_pop,
-                    malmr_avg.per_list_histogram.get(0, 0),
-                    histogram_to_string(malmr_avg.per_list_histogram),
-                ]
-            )
-
-            for bpath, b_ordered in baseline_ordered:
-                b_avg = compute_avg_position_top20(b_ordered, least_pop)
+            for rule, least_pop in least_pop_sets:
+                least_count = len(least_pop)
+                rec_avg = compute_avg_position_top20(rec_ordered, least_pop)
                 w.writerow(
                     [
                         users_stem,
                         rule,
                         least_count,
-                        bpath.name,
-                        b_avg.least_pop_count,
-                        f"{b_avg.avg_position_global:.6f}" if b_avg.avg_position_global is not None else "NA",
-                        f"{b_avg.avg_position_global:.6f}" if b_avg.avg_position_global is not None else "NA",
-                        f"{b_avg.avg_position_upper_bound_global:.6f}" if b_avg.avg_position_upper_bound_global is not None else "NA",
-                        f"{b_avg.avg_position_upper_bound_global:.6f}" if b_avg.avg_position_upper_bound_global is not None else "NA",
-                        b_avg.lists_total,
-                        b_avg.lists_with_least_pop,
-                        b_avg.per_list_histogram.get(0, 0),
-                        histogram_to_string(b_avg.per_list_histogram),
+                        method_path.name,
+                        rec_avg.least_pop_count,
+                        f"{rec_avg.avg_position_global:.6f}" if rec_avg.avg_position_global is not None else "NA",
+                        f"{rec_avg.avg_position_global:.6f}" if rec_avg.avg_position_global is not None else "NA",
+                        f"{rec_avg.avg_position_upper_bound_global:.6f}" if rec_avg.avg_position_upper_bound_global is not None else "NA",
+                        f"{rec_avg.avg_position_upper_bound_global:.6f}" if rec_avg.avg_position_upper_bound_global is not None else "NA",
+                        rec_avg.lists_total,
+                        rec_avg.lists_with_least_pop,
+                        rec_avg.per_list_histogram.get(0, 0),
+                        histogram_to_string(rec_avg.per_list_histogram),
                     ]
                 )
 
-    print(f"✅ Saved avg position metrics to: {avg_out}")
+                malmr_avg = compute_avg_position_top20(malmr_ordered, least_pop)
+                w.writerow(
+                    [
+                        users_stem,
+                        rule,
+                        least_count,
+                        ref_path.name,
+                        malmr_avg.least_pop_count,
+                        f"{malmr_avg.avg_position_global:.6f}" if malmr_avg.avg_position_global is not None else "NA",
+                        f"{malmr_avg.avg_position_global:.6f}" if malmr_avg.avg_position_global is not None else "NA",
+                        f"{malmr_avg.avg_position_upper_bound_global:.6f}" if malmr_avg.avg_position_upper_bound_global is not None else "NA",
+                        f"{malmr_avg.avg_position_upper_bound_global:.6f}" if malmr_avg.avg_position_upper_bound_global is not None else "NA",
+                        malmr_avg.lists_total,
+                        malmr_avg.lists_with_least_pop,
+                        malmr_avg.per_list_histogram.get(0, 0),
+                        histogram_to_string(malmr_avg.per_list_histogram),
+                    ]
+                )
+
+                for bpath, b_ordered in baseline_ordered:
+                    b_avg = compute_avg_position_top20(b_ordered, least_pop)
+                    w.writerow(
+                        [
+                            users_stem,
+                            rule,
+                            least_count,
+                            bpath.name,
+                            b_avg.least_pop_count,
+                            f"{b_avg.avg_position_global:.6f}" if b_avg.avg_position_global is not None else "NA",
+                            f"{b_avg.avg_position_global:.6f}" if b_avg.avg_position_global is not None else "NA",
+                            f"{b_avg.avg_position_upper_bound_global:.6f}" if b_avg.avg_position_upper_bound_global is not None else "NA",
+                            f"{b_avg.avg_position_upper_bound_global:.6f}" if b_avg.avg_position_upper_bound_global is not None else "NA",
+                            b_avg.lists_total,
+                            b_avg.lists_with_least_pop,
+                            b_avg.per_list_histogram.get(0, 0),
+                            histogram_to_string(b_avg.per_list_histogram),
+                        ]
+                    )
+
+        print(f"✅ Saved avg position metrics to: {avg_out}")
 
 
 if __name__ == "__main__":

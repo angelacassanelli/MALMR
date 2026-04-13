@@ -45,15 +45,17 @@ def map_item_ids(item_ids: list[str], item_id_map: dict[str, str]) -> list[str]:
     return [item_id_map.get(str(item_id).strip(), str(item_id).strip()) for item_id in item_ids]
 
 
-def _extract_ranked_items_from_data(data, max_items: int):
+def _extract_ranked_items_from_data(data, max_items: int, truncate_to_max_items: bool = True):
     """Extract ranked items from a parsed JSON value."""
     if isinstance(data, list):
-        return [str(x).strip() for x in data][:max_items]
+        items = [str(x).strip() for x in data]
+        return items[:max_items] if truncate_to_max_items else items
 
     if isinstance(data, dict):
         value = data.get("ranked_items")
         if isinstance(value, list):
-            return [str(x).strip() for x in value][:max_items]
+            items = [str(x).strip() for x in value]
+            return items[:max_items] if truncate_to_max_items else items
 
     return None
 
@@ -78,7 +80,7 @@ def _iter_json_values(text: str):
         idx += max(end, 1)
 
 
-def _extract_ranked_items_from_json_text(text: str, max_items: int):
+def _extract_ranked_items_from_json_text(text: str, max_items: int, truncate_to_max_items: bool = True):
     """Extract ranked items from the last valid JSON content embedded in text."""
     if not text:
         return None
@@ -91,12 +93,20 @@ def _extract_ranked_items_from_json_text(text: str, max_items: int):
             data = json.loads(block)
         except Exception:
             continue
-        extracted = _extract_ranked_items_from_data(data, max_items)
+        extracted = _extract_ranked_items_from_data(
+            data,
+            max_items,
+            truncate_to_max_items=truncate_to_max_items,
+        )
         if extracted is not None:
             last_extracted = extracted
 
     for data in _iter_json_values(text):
-        extracted = _extract_ranked_items_from_data(data, max_items)
+        extracted = _extract_ranked_items_from_data(
+            data,
+            max_items,
+            truncate_to_max_items=truncate_to_max_items,
+        )
         if extracted is not None:
             last_extracted = extracted
 
@@ -108,6 +118,7 @@ def extract_ranked_items_from_text(
     max_items: int,
     allowed_items: list[str] | None = None,
     allow_id_fallback: bool = False,
+    truncate_to_max_items: bool = True,
 ):
     """
     Extract ranked item_ids from a free-form LLM response.
@@ -118,7 +129,11 @@ def extract_ranked_items_from_text(
     if not text:
         return []
 
-    extracted = _extract_ranked_items_from_json_text(text, max_items)
+    extracted = _extract_ranked_items_from_json_text(
+        text,
+        max_items,
+        truncate_to_max_items=truncate_to_max_items,
+    )
     if extracted is not None:
         return extracted
 
@@ -284,3 +299,32 @@ def validate_ranked_items(expected_items, ranked, expected_len):
         extra = sorted(ranked_set - expected_set)
         reasons.append(f"ranked list contains items not in input list: {extra}")
     return (len(reasons) == 0), reasons
+
+
+def classify_ranked_items_validation_errors(expected_items, ranked, expected_len) -> list[str]:
+    """Return stable labels for common ranked-list validation failures."""
+    if isinstance(expected_items, str):
+        expected_items = [it.strip() for it in expected_items.split(",") if it.strip()]
+
+    labels = []
+    normalized_ranked = [str(item).strip() for item in ranked if str(item).strip()] if ranked else []
+    expected_set = set(expected_items)
+    ranked_set = set(normalized_ranked)
+
+    if not normalized_ranked:
+        labels.append("no_ranked_items")
+        return labels
+
+    if len(normalized_ranked) != expected_len:
+        labels.append("wrong_length")
+
+    if len(ranked_set) != len(normalized_ranked):
+        labels.append("duplicate_item")
+
+    if ranked_set - expected_set:
+        labels.append("new_item")
+
+    if expected_set - ranked_set:
+        labels.append("missing_item")
+
+    return labels

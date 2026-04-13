@@ -28,11 +28,11 @@ models:
 
   huggingface:
     llm:
-      model: "Qwen/Qwen3-30B-A3B-Instruct-2507" 
+      model: "Qwen/Qwen3-14B" #"Qwen/Qwen3-30B-A3B-Instruct-2507" 
       max_new_tokens: 4096 
       task: "text-generation"
     slm:
-      model: "Qwen/Qwen2.5-14B-Instruct" 
+      model: "Qwen/Qwen3-8B" #"Qwen/Qwen2.5-14B-Instruct" 
       max_new_tokens: 4096
       task: "text-generation"
   
@@ -46,7 +46,8 @@ categories:
   - patio_lawn_and_garden
 
 heuristics:
-  - fairness
+  - diversity
+  - accuracy
 
 experimental_setup:
   seed: 42 

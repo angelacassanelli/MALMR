@@ -3,9 +3,37 @@ import time
 from requests.exceptions import ReadTimeout, ConnectionError, SSLError, ChunkedEncodingError
 from huggingface_hub.utils import HfHubHTTPError
 from langchain.tools import tool
-from utils import extract_ranked_items_from_text, validate_ranked_items
+from utils import (
+    classify_ranked_items_validation_errors,
+    extract_ranked_items_from_text,
+    validate_ranked_items,
+)
 
-def create_agent_wrappers(specialist_agents: dict, validated_output_cache: dict | None = None) -> list:
+
+ENABLE_SPECIALIST_VALIDATION_RETRIES = False
+SPECIALIST_REQUEST_BACKOFF_BASE_S = 5
+
+
+def _classify_endpoint_error_label(error) -> str | None:
+    """Return a stable endpoint-family label for transient remote/provider errors."""
+    status = getattr(error, "response", None)
+    status_code = getattr(status, "status_code", None)
+
+    if isinstance(error, (ReadTimeout, TimeoutError)):
+        return "timeout"
+    if isinstance(error, (ConnectionError, SSLError, ChunkedEncodingError)):
+        return "network"
+    if status_code is not None and 500 <= status_code < 600:
+        return "server_5xx"
+    if isinstance(error, json.JSONDecodeError):
+        return "provider_json_decode"
+    return None
+
+def create_agent_wrappers(
+    specialist_agents: dict,
+    validated_output_cache: dict | None = None,
+    error_counter=None,
+) -> list:
     """
     Wrap each specialist agent as a LangChain tool.
 
@@ -24,11 +52,25 @@ def create_agent_wrappers(specialist_agents: dict, validated_output_cache: dict 
         tool_name = f"{agent_name}_wrapper"
 
         def make_tool(agent, agent_name=agent_name, tool_name=tool_name):
-            def _error_response(error_type: str, message: str) -> str:
+            def _error_response(error_type: str, message: str, labels: list[str] | None = None) -> str:
                 """Return a machine-readable wrapper failure payload."""
-                return json.dumps(
-                    {"error": {"type": error_type, "message": message}},
-                    ensure_ascii=False,
+                payload = {"type": error_type, "message": message}
+                if labels:
+                    payload["labels"] = labels
+                return json.dumps({"error": payload}, ensure_ascii=False)
+
+            def _record_wrapper_error(error_family: str, error_label: str, related_entity: str | None = None) -> None:
+                """Record a wrapper-scoped error count when a callback is available."""
+                if error_counter is None:
+                    return
+                request_context = _extract_request_context(request_payload)
+                user_id_value = request_context[0] if request_context is not None else "-"
+                error_counter(
+                    user=user_id_value,
+                    entity_name=tool_name,
+                    error_family=error_family,
+                    error_label=error_label,
+                    related_entity=related_entity,
                 )
 
             def _extract_expected_items(request_payload) -> list[str] | None:
@@ -141,7 +183,8 @@ def create_agent_wrappers(specialist_agents: dict, validated_output_cache: dict 
 
                 max_request_retries = 10
                 max_validation_retries = 10
-                base_backoff_s = 30
+                effective_validation_retries = max_validation_retries if ENABLE_SPECIALIST_VALIDATION_RETRIES else 1
+                base_backoff_s = SPECIALIST_REQUEST_BACKOFF_BASE_S
                 backoff_s = base_backoff_s
                 request_attempts = 0
                 validation_attempts = 0
@@ -166,6 +209,7 @@ def create_agent_wrappers(specialist_agents: dict, validated_output_cache: dict 
                                 len(expected_items),
                                 allowed_items=expected_items,
                                 allow_id_fallback=False,
+                                truncate_to_max_items=False,
                             )
                             is_valid, invalid_reasons = validate_ranked_items(
                                 expected_items,
@@ -179,14 +223,20 @@ def create_agent_wrappers(specialist_agents: dict, validated_output_cache: dict 
                                 return normalized_response
 
                             validation_attempts += 1
+                            validation_labels = classify_ranked_items_validation_errors(
+                                expected_items,
+                                ranked_items,
+                                len(expected_items),
+                            )
                             validation_feedback = "; ".join(invalid_reasons)
-                            if validation_attempts >= max_validation_retries:
-                                break
                             print(
                                 f"⚠️ [SPECIALIST] WRAPPER_INVALID_OUTPUT agent={agent_name} "
-                                f"attempt={validation_attempts}/{max_validation_retries} "
-                                f"reason=\"{validation_feedback}\""
+                                f"attempt={validation_attempts}/{effective_validation_retries} "
+                                f"reason=\"{validation_feedback}\" "
+                                f"labels=\"{', '.join(validation_labels) if validation_labels else '-'}\""
                             )
+                            if not ENABLE_SPECIALIST_VALIDATION_RETRIES or validation_attempts >= effective_validation_retries:
+                                break
                             continue
 
                         return result_text
@@ -204,6 +254,9 @@ def create_agent_wrappers(specialist_agents: dict, validated_output_cache: dict 
                                 f"attempts={request_attempts} error={type(e).__name__} message=\"{e}\""
                             )
                             return _error_response("request_error", f"Error invoking {agent_name}: {e}")
+                        endpoint_label = _classify_endpoint_error_label(e)
+                        if endpoint_label is not None:
+                            _record_wrapper_error("endpoint", endpoint_label)
                         if request_attempts >= max_request_retries:
                             print(
                                 f"❌ [SPECIALIST] WRAPPER_GIVEUP_REQUEST agent={agent_name} "
@@ -233,16 +286,32 @@ def create_agent_wrappers(specialist_agents: dict, validated_output_cache: dict 
                             f"Unexpected error invoking {agent_name}: {type(e).__name__}: {e}",
                         )
 
-                if expected_items and validation_attempts >= max_validation_retries:
+                if expected_items and validation_attempts >= effective_validation_retries:
                     print(
                         f"❌ [SPECIALIST] WRAPPER_GIVEUP_VALIDATION agent={agent_name} "
-                        f"attempts={max_validation_retries} reason=\"{validation_feedback}\""
+                        f"attempts={effective_validation_retries} reason=\"{validation_feedback}\""
                     )
                     return _error_response(
                         "invalid_ranked_items",
                         (
                             f"Invalid output from {agent_name} after "
-                            f"{max_validation_retries} validation attempts: {validation_feedback}"
+                            f"{effective_validation_retries} validation attempts: {validation_feedback}"
+                        ),
+                        labels=classify_ranked_items_validation_errors(
+                            expected_items,
+                            ranked_items if 'ranked_items' in locals() else [],
+                            len(expected_items),
+                        ),
+                    )
+
+                if expected_items and validation_attempts > 0:
+                    return _error_response(
+                        "invalid_ranked_items",
+                        f"Invalid output from {agent_name}: {validation_feedback}",
+                        labels=classify_ranked_items_validation_errors(
+                            expected_items,
+                            ranked_items if 'ranked_items' in locals() else [],
+                            len(expected_items),
                         ),
                     )
 

@@ -20,6 +20,15 @@ with open(CONFIG_PATH, "r", encoding="utf-8") as f:
 
 categories = CONFIG.get("categories", [])
 heuristics = CONFIG.get("heuristics", [])
+HEURISTIC_WRAPPER_NAMES = {f"{heuristic}_agent_wrapper" for heuristic in heuristics}
+HEURISTIC_WRAPPER_BY_VARIANT = {
+    "diversity": "diversity_agent_wrapper",
+    "accuracy": "accuracy_agent_wrapper",
+}
+HEURISTIC_WEIGHT_BY_VARIANT = {
+    "diversity": 1.0,
+    "accuracy": 1.5,
+}
 
 DATA_CONFIG = CONFIG.get("data")
 if not DATA_CONFIG:
@@ -133,19 +142,15 @@ def dispatcher(user_id: str, recommendation_list: list[str]) -> dict:
     - Adds all items from the same category that appear in the top-200 of the input ranking.
     - Removes duplicates while preserving original ranking order.
     3. Prepares a heuristic-specific list for each heuristic agent:
-    - Selects all the items from the user's list.
-    - "fairness" receives the full recommendation_list (no filtering).
+    - Each configured heuristic receives the full recommendation_list (no filtering).
     Returns:
         dict: A dictionary with:
             - Each category key mapping to the list of items assigned to that category.
-            - Each heuristic key (e.g., "fairness") mapping to the corresponding heuristic item list.
-              For fairness, this is the full recommendation_list.
+            - Each heuristic key (e.g., "diversity") mapping to the corresponding heuristic item list.
+              For configured heuristics, this is the full recommendation_list.
     """
 
     print("\n🧠 [ORCHESTRATOR] TOOL_DISPATCHER_START")
-
-    ITEM_COUNT_MAPPING = _load_item_count_mapping()
-    print(f"🧠 [ORCHESTRATOR] ITEM_COUNT_MAPPING_LOADED entries={len(ITEM_COUNT_MAPPING)}")
 
     ITEM_CATEGORY_MAPPING = _load_item_category_mapping()
     print(f"🧠 [ORCHESTRATOR] ITEM_CATEGORY_MAPPING_LOADED entries={len(ITEM_CATEGORY_MAPPING)}")
@@ -153,7 +158,6 @@ def dispatcher(user_id: str, recommendation_list: list[str]) -> dict:
     top_200_items = recommendation_list[:200]
     top_10_items = recommendation_list[:10]
     top_200_asins = [_to_asin(item) for item in top_200_items]
-    recommendation_asins = [_to_asin(item) for item in recommendation_list]
 
     # First pass: group top-200 items by category
     category_items = {}
@@ -189,42 +193,24 @@ def dispatcher(user_id: str, recommendation_list: list[str]) -> dict:
             f"top10={len(top_10_items)} category_in_top200={len(cat_items)} unique={len(merged_items)}"
         )
 
-    # Dictionary mapping each input item to its global occurrence count
-    # Only includes items present in the global item-count mapping
-    input_items_global_counts = {}
-
-    for item, asin_item in zip(recommendation_list, recommendation_asins):
-        if asin_item in ITEM_COUNT_MAPPING:
-            input_items_global_counts[item] = ITEM_COUNT_MAPPING[asin_item]
-        else:
-            print(f"⚠️ [ORCHESTRATOR] ITEM_COUNT_MISSING item={item}")
-
-    least_popular_items = sorted(
-        input_items_global_counts.items(), key=lambda x: x[1], reverse=False
-    )
-    
-    # result["fairness"] = least_popular_items
-    result["fairness"] = recommendation_list
+    for heuristic in heuristics:
+        result[heuristic] = list(recommendation_list)
+        print(
+            f"🧠 [ORCHESTRATOR] DISPATCHER_HEURISTIC heuristic={heuristic} "
+            f"items={len(recommendation_list)}"
+        )
     
     return result
 
 
-@tool
-def merger(recommendation_list: list[str], partial_lists: dict[str, list[str]]) -> str:
-    """
-    Merge specialist ranked lists into a final ranking.
-
-    Supports POSITION_REWARDED with the current experimental formula:
-    - original recommendation_list contributes 1 / rank
-    - fairness contributes 1 / rank
-    - category agents contribute the average of their 1 / rank scores
-
-    Ties are broken by the original recommendation_list order.
-
-    Returns the merged ranking as a JSON array string.
-    """
-    print("\n🧠 [ORCHESTRATOR] TOOL_MERGER_START")
-
+def _merge_specialist_lists(
+    recommendation_list: list[str],
+    partial_lists: dict[str, list[str]],
+    *,
+    heuristic_wrapper_name: str,
+    heuristic_weight: float,
+) -> list[str]:
+    """Merge categories plus one heuristic ranking into a final ordered list."""
     scores = defaultdict(float)
     category_score_sums = defaultdict(float)
     category_occurrence_counts = defaultdict(int)
@@ -235,8 +221,10 @@ def merger(recommendation_list: list[str], partial_lists: dict[str, list[str]]) 
 
     for agent, ranked_list in partial_lists.items():
         for rank, item in enumerate(ranked_list, start=1):
-            if agent == "fairness_agent_wrapper":
-                scores[item] += 1 / rank
+            if agent == heuristic_wrapper_name:
+                scores[item] += heuristic_weight * (1 / rank)
+            elif agent in HEURISTIC_WRAPPER_NAMES:
+                continue
             else:
                 category_score_sums[item] += 1 / rank
                 category_occurrence_counts[item] += 1
@@ -250,7 +238,50 @@ def merger(recommendation_list: list[str], partial_lists: dict[str, list[str]]) 
     )
     merged_items = [item for item, _ in merged_ranking]
     merged_items = merged_items[:n_output_items] if n_output_items is not None else merged_items
+    return merged_items
 
+
+@tool
+def merger_diversity(recommendation_list: list[str], partial_lists: dict[str, list[str]]) -> str:
+    """
+    Merge category outputs plus the diversity heuristic into a final ranking.
+
+    Formula:
+    - original recommendation_list contributes 1 / rank
+    - diversity contributes 1 / rank
+    - category agents contribute the average of their 1 / rank scores
+
+    Returns the merged ranking as a JSON array string.
+    """
+    print("\n🧠 [ORCHESTRATOR] TOOL_MERGER_DIVERSITY_START")
+    merged_items = _merge_specialist_lists(
+        recommendation_list,
+        partial_lists,
+        heuristic_wrapper_name=HEURISTIC_WRAPPER_BY_VARIANT["diversity"],
+        heuristic_weight=HEURISTIC_WEIGHT_BY_VARIANT["diversity"],
+    )
+    return json.dumps(merged_items, ensure_ascii=False)
+
+
+@tool
+def merger_accuracy(recommendation_list: list[str], partial_lists: dict[str, list[str]]) -> str:
+    """
+    Merge category outputs plus the accuracy heuristic into a final ranking.
+
+    Formula:
+    - original recommendation_list contributes 1 / rank
+    - accuracy contributes 1.5 / rank
+    - category agents contribute the average of their 1 / rank scores
+
+    Returns the merged ranking as a JSON array string.
+    """
+    print("\n🧠 [ORCHESTRATOR] TOOL_MERGER_ACCURACY_START")
+    merged_items = _merge_specialist_lists(
+        recommendation_list,
+        partial_lists,
+        heuristic_wrapper_name=HEURISTIC_WRAPPER_BY_VARIANT["accuracy"],
+        heuristic_weight=HEURISTIC_WEIGHT_BY_VARIANT["accuracy"],
+    )
     return json.dumps(merged_items, ensure_ascii=False)
 
 
@@ -348,22 +379,22 @@ def _build_item_metadata_view(item: dict, *, view: str) -> dict | None:
     if view == "heuristic":
         payload = {}
         title = raw_metadata.get("title")
+        category = raw_metadata.get("category")
         attributes = raw_metadata.get("attributes")
-        quality = item.get("quality")
 
         if title is not None:
             payload["title"] = title
+
+        if isinstance(category, dict):
+            main_category = category.get("main")
+            if main_category is not None:
+                payload["category"] = {"main": main_category}
 
         filtered_attributes = _filter_attributes(attributes)
         if isinstance(filtered_attributes, dict):
             payload["attributes"] = filtered_attributes
         elif filtered_attributes is not None:
             payload["attributes"] = filtered_attributes
-
-        if isinstance(quality, dict):
-            payload["quality"] = quality.copy()
-        elif quality is not None:
-            payload["quality"] = quality
 
         return payload
 

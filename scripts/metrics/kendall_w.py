@@ -1,16 +1,16 @@
 """
 Compute Kendall's W for one method and one users-file cohort.
 
-Input MALMR file is built from CLI args as:
-  data/reranked/MALMR_<method>_<users_file>[ _<prompt>].tsv
+Input MALMR file is resolved from CLI args as:
+  data/reranked/MALMR_<method>_<users_file>[ _<prompt>][ _<run_suffix>].tsv
 
 Compared sources:
   - recommendations file for method
-  - MALMR reference file
+  - each MALMR output variant
   - available baselines for method (MMR, Random, RxQuAD, xQuAD)
 
 Outputs:
-  - data/metrics/kendall/w/kendall_w_<method>_<users_file>[ _<prompt>].tsv
+  - data/metrics/kendall/w/kendall_w_<method>_<users_file>[ _<prompt>][ _<run_suffix>].tsv
 
 Run:
   python3 scripts/metrics/kendall_w.py \
@@ -20,7 +20,7 @@ Run:
   python3 scripts/metrics/kendall_w.py \
     --method itemknn \
     --users-file user_quartiles_sampled \
-    --prompt prompts_v2
+    --prompt prompts_v3
 """
 
 from __future__ import annotations
@@ -37,7 +37,8 @@ DATA_BASELINES = Path("data/reranking_baselines")
 DATA_METRICS = Path("data/metrics/kendall/w")
 
 TOP_N = 20
-PROMPT_VARIANTS = ["prompts_v1", "prompts_v2"]
+DEFAULT_PROMPT = "prompts_v3"
+PROMPT_VARIANTS = ["prompts_v1", "prompts_v2", "prompts_v3"]
 METHODS = ["itemknn", "userknn"]
 
 METHOD_FILES = {
@@ -82,6 +83,26 @@ def resolve_users_file_path(value: str) -> Path:
         if p.exists():
             return p
     raise FileNotFoundError(f"Missing users file: {value}")
+
+
+def resolve_malmr_paths(method: str, users_stem: str, prompt: str | None) -> List[Tuple[Path, str]]:
+    prompt_suffix = f"_{prompt}" if prompt else ""
+    base_stem = f"MALMR_{method}_{users_stem}{prompt_suffix}"
+    resolved_by_suffix: Dict[str, Path] = {}
+
+    exact = DATA_RERANKED / f"{base_stem}.tsv"
+    if exact.exists():
+        resolved_by_suffix[""] = exact
+
+    for match in sorted(
+        p for p in DATA_RERANKED.glob(f"{base_stem}_*.tsv")
+        if p.is_file() and not p.name.endswith("_error_counts.tsv")
+    ):
+        resolved_by_suffix[match.stem[len(base_stem):]] = match
+
+    if not resolved_by_suffix:
+        raise FileNotFoundError(f"Missing MALMR reference file matching: {DATA_RERANKED / (base_stem + '*.tsv')}")
+    return [(path, suffix) for suffix, path in sorted(resolved_by_suffix.items())]
 
 
 def load_users(path: Path) -> set[str]:
@@ -169,7 +190,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Compute Kendall's W.")
     parser.add_argument("--method", choices=METHODS, required=True)
     parser.add_argument("--users-file", required=True, help="Users cohort stem/path (e.g. user_quartiles_sampled).")
-    parser.add_argument("--prompt", choices=PROMPT_VARIANTS, default=None)
+    parser.add_argument("--prompt", choices=PROMPT_VARIANTS, default=DEFAULT_PROMPT)
     args = parser.parse_args()
 
     method = args.method
@@ -178,14 +199,8 @@ def main() -> None:
     prompt_suffix = f"_{args.prompt}" if args.prompt else ""
 
     rec_path = METHOD_FILES[method]
-    malmr_path = DATA_RERANKED / f"MALMR_{method}_{users_stem}{prompt_suffix}.tsv"
-    out_path = DATA_METRICS / f"kendall_w_{method}_{users_stem}{prompt_suffix}.tsv"
-
     if not rec_path.exists():
         raise FileNotFoundError(f"Missing recommendations file: {rec_path}")
-    if not malmr_path.exists():
-        raise FileNotFoundError(f"Missing MALMR reference file: {malmr_path}")
-
     DATA_METRICS.mkdir(parents=True, exist_ok=True)
 
     users = load_users(users_file_path)
@@ -193,45 +208,47 @@ def main() -> None:
         raise ValueError(f"No users found in users file: {users_file_path}")
 
     rec_rank = order_rankings(load_rankings(rec_path, users))
-    malmr_rank = order_rankings(load_rankings(malmr_path, users))
     baseline_paths = [p for p in BASELINES_BY_METHOD.get(method, []) if p.exists()]
     baseline_ranks = [order_rankings(load_rankings(p, users)) for p in baseline_paths]
+    for malmr_path, malmr_variant_suffix in resolve_malmr_paths(method, users_stem, args.prompt):
+        out_path = DATA_METRICS / f"kendall_w_{method}_{users_stem}{prompt_suffix}{malmr_variant_suffix}.tsv"
+        malmr_rank = order_rankings(load_rankings(malmr_path, users))
 
-    w_values = []
-    skipped = 0
+        w_values = []
+        skipped = 0
 
-    for user in users:
-        lists = []
-        if user in rec_rank:
-            lists.append(rec_rank[user])
-        if user in malmr_rank:
-            lists.append(malmr_rank[user])
-        for br in baseline_ranks:
-            if user in br:
-                lists.append(br[user])
+        for user in users:
+            lists = []
+            if user in rec_rank:
+                lists.append(rec_rank[user])
+            if user in malmr_rank:
+                lists.append(malmr_rank[user])
+            for br in baseline_ranks:
+                if user in br:
+                    lists.append(br[user])
 
-        if len(lists) < 2:
-            skipped += 1
-            continue
+            if len(lists) < 2:
+                skipped += 1
+                continue
 
-        base_set = set(lists[0])
-        if any(set(lst) != base_set for lst in lists[1:]):
-            skipped += 1
-            continue
+            base_set = set(lists[0])
+            if any(set(lst) != base_set for lst in lists[1:]):
+                skipped += 1
+                continue
 
-        w = kendall_w(lists)
-        if w is None:
-            skipped += 1
-            continue
-        w_values.append(w)
+            w = kendall_w(lists)
+            if w is None:
+                skipped += 1
+                continue
+            w_values.append(w)
 
-    with out_path.open("w", encoding="utf-8", newline="") as out_f:
-        writer = csv.writer(out_f, delimiter="\t")
-        writer.writerow(["users_file", "total_users", "users_with_w", "users_skipped", "avg_w"])
-        avg_w = sum(w_values) / len(w_values) if w_values else None
-        writer.writerow([users_stem, len(users), len(w_values), skipped, f"{avg_w:.6f}" if avg_w is not None else "NA"])
+        with out_path.open("w", encoding="utf-8", newline="") as out_f:
+            writer = csv.writer(out_f, delimiter="\t")
+            writer.writerow(["users_file", "total_users", "users_with_w", "users_skipped", "avg_w"])
+            avg_w = sum(w_values) / len(w_values) if w_values else None
+            writer.writerow([users_stem, len(users), len(w_values), skipped, f"{avg_w:.6f}" if avg_w is not None else "NA"])
 
-    print(f"✅ Saved W summary to: {out_path}")
+        print(f"✅ Saved W summary to: {out_path}")
 
 
 if __name__ == "__main__":
