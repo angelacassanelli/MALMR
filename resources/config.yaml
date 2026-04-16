@@ -41,14 +41,14 @@ models:
       model: "Qwen/Qwen3-8B"
       base_url: "http://10.74.1.7:8081/v1"
       api_key: "EMPTY"
-      max_tokens: 4096
+      max_tokens: 2048
       timeout_s: 300
 
     slm:
       model: "Qwen/Qwen3-4B"
       base_url: "http://10.74.1.7:8000/v1"
       api_key: "EMPTY"
-      max_tokens: 4096
+      max_tokens: 1024
       timeout_s: 300
   
 
