@@ -4,6 +4,11 @@ import json
 import re
 from langchain_huggingface import ChatHuggingFace, HuggingFaceEndpoint, HuggingFacePipeline
 
+try:
+    from langchain_openai import ChatOpenAI
+except Exception:
+    ChatOpenAI = None
+
 
 class Backend(str, Enum):
     """
@@ -14,11 +19,13 @@ class Backend(str, Enum):
         HF: Generic HuggingFace backend (for local or remote).
         HF_LOCAL: HuggingFace local pipeline backend.
         HF_REMOTE: HuggingFace remote endpoint backend.
+        VLLM: OpenAI-compatible vLLM server backend.
     """
     OLLAMA = "ollama"
     HF = "huggingface"
     HF_LOCAL = "huggingface_local"
     HF_REMOTE = "huggingface_remote"
+    VLLM = "vllm"
 
 
 def load_ollama(model, num_ctx, num_predict, temperature):
@@ -88,6 +95,42 @@ def load_hf_local(model, task, max_new_tokens, temperature):
                 "temperature": temperature
             }
         )
+    )
+
+
+def load_vllm(model, base_url, max_tokens, temperature, api_key="EMPTY", timeout_s=600):
+    """
+    Load a vLLM chat model via its OpenAI-compatible server.
+
+    Args:
+        model (str): Model name exposed by the vLLM server.
+        base_url (str): Server base URL, with or without trailing /v1.
+        max_tokens (int): Max tokens to generate.
+        temperature (float): Sampling temperature.
+        api_key (str): API key accepted by the server. vLLM commonly uses a dummy value.
+        timeout_s (int | float): Request timeout in seconds.
+
+    Returns:
+        ChatOpenAI: Loaded chat model targeting the vLLM server.
+    """
+    if ChatOpenAI is None:
+        raise ImportError(
+            "❌ Missing optional dependency 'langchain-openai'. "
+            "Install it to use the vllm backend."
+        )
+
+    normalized_base_url = str(base_url).rstrip("/")
+    if not normalized_base_url.endswith("/v1"):
+        normalized_base_url = f"{normalized_base_url}/v1"
+
+    return ChatOpenAI(
+        model=model,
+        base_url=normalized_base_url,
+        api_key=api_key or "EMPTY",
+        temperature=temperature,
+        max_tokens=max_tokens,
+        timeout=timeout_s,
+        max_retries=0,
     )
 
 
@@ -279,6 +322,7 @@ def load_models(config):
       - Ollama
       - HuggingFace local
       - HuggingFace remote
+      - vLLM via OpenAI-compatible server
 
     Args:
         CONFIG (dict): Configuration dictionary with model settings.
@@ -359,6 +403,37 @@ def load_models(config):
                 loaded_models.append(load_hf_remote(model_name, task, max_new_tokens, temperature))
             elif backend == Backend.HF_LOCAL:
                 loaded_models.append(load_hf_local(model_name, task, max_new_tokens, temperature))
+
+        llm, slm = loaded_models
+
+    elif backend == Backend.VLLM:
+        cfg = MODELS.get(Backend.VLLM)
+
+        for model in models_to_load:
+            m_cfg = cfg[model]
+            if not m_cfg:
+                raise ValueError(f"❌ Missing configuration for model '{model}' in backend '{backend}'")
+
+            model_name = m_cfg["model"]
+            base_url = m_cfg["base_url"]
+            max_tokens = m_cfg["max_tokens"]
+            api_key = m_cfg.get("api_key", "EMPTY")
+            timeout_s = m_cfg.get("timeout_s", 600)
+
+            if not all([model_name, base_url, max_tokens]):
+                raise ValueError(f"❌ Missing keys for '{model}' in backend '{backend}'")
+
+            print(f"🧠 [ORCHESTRATOR] MODEL_LOADING name={model_name}")
+            loaded_models.append(
+                load_vllm(
+                    model_name,
+                    base_url,
+                    max_tokens,
+                    temperature,
+                    api_key=api_key,
+                    timeout_s=timeout_s,
+                )
+            )
 
         llm, slm = loaded_models
 

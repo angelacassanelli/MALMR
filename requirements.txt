@@ -2,6 +2,8 @@
 langchain==1.2.6
 langchain-core==1.2.7
 langchain-ollama==1.0.0
+langchain-openai==1.0.3
+openai>=1.0,<2
 deepagents==0.2.7
 rich==14.2.0
 IPython==8.26.0

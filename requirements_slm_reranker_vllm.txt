@@ -1,0 +1,17 @@
+# Minimal runtime dependencies for scripts/slm_reranker with backend: vllm
+#
+# Note:
+# - langchain-ollama and langchain-huggingface are still required by the current
+#   code because scripts/slm_reranker/models.py imports them at module import time,
+#   even when the active backend is vllm.
+
+langchain==1.2.6
+langchain-core==1.2.7
+langchain-ollama==1.0.0
+langchain-huggingface==1.2.0
+langchain-openai==1.0.3
+openai>=1.0,<2
+PyYAML==6.0.3
+pandas==2.3.3
+requests==2.32.5
+huggingface-hub==0.36.0

@@ -27,6 +27,32 @@ from utils import (
     validate_ranked_items,
 )
 
+try:
+    from openai import APITimeoutError as OpenAIAPITimeoutError
+    from openai import APIConnectionError as OpenAIAPIConnectionError
+    from openai import APIStatusError as OpenAIAPIStatusError
+    OPENAI_TRANSIENT_EXCEPTIONS = (
+        OpenAIAPITimeoutError,
+        OpenAIAPIConnectionError,
+        OpenAIAPIStatusError,
+    )
+    OPENAI_TIMEOUT_EXCEPTIONS = (OpenAIAPITimeoutError,)
+    OPENAI_NETWORK_EXCEPTIONS = (OpenAIAPIConnectionError,)
+except Exception:
+    OPENAI_TRANSIENT_EXCEPTIONS = ()
+    OPENAI_TIMEOUT_EXCEPTIONS = ()
+    OPENAI_NETWORK_EXCEPTIONS = ()
+
+TRANSIENT_REQUEST_EXCEPTIONS = (
+    ReadTimeout,
+    TimeoutError,
+    ConnectionError,
+    SSLError,
+    ChunkedEncodingError,
+    HfHubHTTPError,
+    json.JSONDecodeError,
+) + OPENAI_TRANSIENT_EXCEPTIONS
+
 
 WORKING_DIR = Path(__file__).resolve().parent  # slm_reranker
 ROOT_DIR = WORKING_DIR.parent.parent           # SLMRERANKER
@@ -78,6 +104,7 @@ def _build_model_config_slug(config: dict) -> str:
         "ollama": "oll",
         "huggingface_local": "hfl",
         "huggingface_remote": "hfr",
+        "vllm": "vllm",
     }.get(backend, _slugify_filename_component(backend, max_len=12))
 
     if backend == "ollama":
@@ -104,6 +131,18 @@ def _build_model_config_slug(config: dict) -> str:
             return f"{role}-{family_slug}-out{max_new_tokens}"
 
         return f"{backend_slug}_{_hf_model_slug('llm', llm_cfg)}_{_hf_model_slug('slm', slm_cfg)}"
+
+    if backend == "vllm":
+        backend_cfg = models_cfg.get("vllm") or {}
+        llm_cfg = backend_cfg.get("llm") or {}
+        slm_cfg = backend_cfg.get("slm") or {}
+
+        def _vllm_model_slug(role: str, model_cfg: dict) -> str:
+            family_slug = _build_model_family_slug(model_cfg.get("model", "na"))
+            max_tokens = model_cfg.get("max_tokens", "na")
+            return f"{role}-{family_slug}-out{max_tokens}"
+
+        return f"{backend_slug}_{_vllm_model_slug('llm', llm_cfg)}_{_vllm_model_slug('slm', slm_cfg)}"
 
     return backend_slug
 
@@ -210,10 +249,12 @@ def _classify_endpoint_error_label(error) -> str | None:
     """Return a stable endpoint-family label for transient remote/provider errors."""
     status = getattr(error, "response", None)
     status_code = getattr(status, "status_code", None)
+    if status_code is None:
+        status_code = getattr(error, "status_code", None)
 
-    if isinstance(error, (ReadTimeout, TimeoutError)):
+    if isinstance(error, (ReadTimeout, TimeoutError) + OPENAI_TIMEOUT_EXCEPTIONS):
         return "timeout"
-    if isinstance(error, (ConnectionError, SSLError, ChunkedEncodingError)):
+    if isinstance(error, (ConnectionError, SSLError, ChunkedEncodingError) + OPENAI_NETWORK_EXCEPTIONS):
         return "network"
     if status_code is not None and 500 <= status_code < 600:
         return "server_5xx"
@@ -1222,13 +1263,15 @@ def main():
                                             message.pretty_print()
                                             print()
                                 break
-                            except (ReadTimeout, TimeoutError, ConnectionError, SSLError, ChunkedEncodingError, HfHubHTTPError, json.JSONDecodeError) as e:
+                            except TRANSIENT_REQUEST_EXCEPTIONS as e:
                                 total_orchestrator_request_retries += 1
                                 status = getattr(e, "response", None)
                                 status_code = getattr(status, "status_code", None)
+                                if status_code is None:
+                                    status_code = getattr(e, "status_code", None)
                                 is_server_error = status_code is not None and 500 <= status_code < 600
-                                is_timeout = isinstance(e, (ReadTimeout, TimeoutError))
-                                is_network = isinstance(e, (ConnectionError, SSLError, ChunkedEncodingError))
+                                is_timeout = isinstance(e, (ReadTimeout, TimeoutError) + OPENAI_TIMEOUT_EXCEPTIONS)
+                                is_network = isinstance(e, (ConnectionError, SSLError, ChunkedEncodingError) + OPENAI_NETWORK_EXCEPTIONS)
                                 is_malformed_provider_response = isinstance(e, json.JSONDecodeError)
                                 if not is_timeout and not is_server_error and not is_network and not is_malformed_provider_response:
                                     raise

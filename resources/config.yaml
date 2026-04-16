@@ -12,7 +12,7 @@ data:
   user_profiles_path: "data/processed/user_profiles_enriched.jsonl"
 
 models:
-  backend: "huggingface_remote"  # ollama | huggingface_remote | huggingface_local
+  backend: "vllm"  # ollama | huggingface_remote | huggingface_local | vllm
   temperature: 0
 
   ollama:
@@ -35,6 +35,21 @@ models:
       model: "Qwen/Qwen3-8B" #"Qwen/Qwen2.5-14B-Instruct" 
       max_new_tokens: 4096
       task: "text-generation"
+
+  vllm:
+    llm:
+      model: "Qwen/Qwen3-8B"
+      base_url: "http://10.74.1.7:8081/v1"
+      api_key: "EMPTY"
+      max_tokens: 4096
+      timeout_s: 300
+
+    slm:
+      model: "Qwen/Qwen3-4B"
+      base_url: "http://10.74.1.7:8000/v1"
+      api_key: "EMPTY"
+      max_tokens: 4096
+      timeout_s: 300
   
 
 categories:

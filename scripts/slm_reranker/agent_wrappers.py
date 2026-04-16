@@ -9,6 +9,32 @@ from utils import (
     validate_ranked_items,
 )
 
+try:
+    from openai import APITimeoutError as OpenAIAPITimeoutError
+    from openai import APIConnectionError as OpenAIAPIConnectionError
+    from openai import APIStatusError as OpenAIAPIStatusError
+    OPENAI_TRANSIENT_EXCEPTIONS = (
+        OpenAIAPITimeoutError,
+        OpenAIAPIConnectionError,
+        OpenAIAPIStatusError,
+    )
+    OPENAI_TIMEOUT_EXCEPTIONS = (OpenAIAPITimeoutError,)
+    OPENAI_NETWORK_EXCEPTIONS = (OpenAIAPIConnectionError,)
+except Exception:
+    OPENAI_TRANSIENT_EXCEPTIONS = ()
+    OPENAI_TIMEOUT_EXCEPTIONS = ()
+    OPENAI_NETWORK_EXCEPTIONS = ()
+
+TRANSIENT_REQUEST_EXCEPTIONS = (
+    ReadTimeout,
+    TimeoutError,
+    ConnectionError,
+    SSLError,
+    ChunkedEncodingError,
+    HfHubHTTPError,
+    json.JSONDecodeError,
+) + OPENAI_TRANSIENT_EXCEPTIONS
+
 
 ENABLE_SPECIALIST_VALIDATION_RETRIES = False
 SPECIALIST_REQUEST_BACKOFF_BASE_S = 5
@@ -18,10 +44,12 @@ def _classify_endpoint_error_label(error) -> str | None:
     """Return a stable endpoint-family label for transient remote/provider errors."""
     status = getattr(error, "response", None)
     status_code = getattr(status, "status_code", None)
+    if status_code is None:
+        status_code = getattr(error, "status_code", None)
 
-    if isinstance(error, (ReadTimeout, TimeoutError)):
+    if isinstance(error, (ReadTimeout, TimeoutError) + OPENAI_TIMEOUT_EXCEPTIONS):
         return "timeout"
-    if isinstance(error, (ConnectionError, SSLError, ChunkedEncodingError)):
+    if isinstance(error, (ConnectionError, SSLError, ChunkedEncodingError) + OPENAI_NETWORK_EXCEPTIONS):
         return "network"
     if status_code is not None and 500 <= status_code < 600:
         return "server_5xx"
@@ -248,13 +276,15 @@ def create_agent_wrappers(
                             continue
 
                         return result_text
-                    except (ReadTimeout, TimeoutError, ConnectionError, SSLError, ChunkedEncodingError, HfHubHTTPError, json.JSONDecodeError) as e:
+                    except TRANSIENT_REQUEST_EXCEPTIONS as e:
                         request_attempts += 1
                         status = getattr(e, "response", None)
                         status_code = getattr(status, "status_code", None)
+                        if status_code is None:
+                            status_code = getattr(e, "status_code", None)
                         is_server_error = status_code is not None and 500 <= status_code < 600
-                        is_timeout = isinstance(e, (ReadTimeout, TimeoutError))
-                        is_network = isinstance(e, (ConnectionError, SSLError, ChunkedEncodingError))
+                        is_timeout = isinstance(e, (ReadTimeout, TimeoutError) + OPENAI_TIMEOUT_EXCEPTIONS)
+                        is_network = isinstance(e, (ConnectionError, SSLError, ChunkedEncodingError) + OPENAI_NETWORK_EXCEPTIONS)
                         is_malformed_provider_response = isinstance(e, json.JSONDecodeError)
                         if not is_timeout and not is_server_error and not is_network and not is_malformed_provider_response:
                             print(
