@@ -205,8 +205,7 @@ orchestrator_agent_prompt: |
   - Dispatcher: splits the input items into subsets for each agent.
   - Category agent tools: re-rank items per category.
   - Heuristic agent tools: re-rank items per heuristic.
-  - merger_diversity: combines the category specialist outputs and the diversity output with the original recommendation_list.
-  - merger_accuracy: combines the category specialist outputs and the accuracy output with the original recommendation_list.
+  - merger: combines the category specialist outputs plus the diversity and accuracy outputs with the original recommendation_list, and returns both final lists.
 
   TASKS:
   1. First, call the Dispatcher tool to split input items.
@@ -222,45 +221,46 @@ orchestrator_agent_prompt: |
        - take category_items = dispatcher_output[c] (key must match the category name exactly);
        - invoke the corresponding category agent using {{"user_id": <user_id>, "items": category_items}};
        - if dispatcher_output[c] is missing or empty, do not invoke the agent.
-  4. Collect re-ranked lists from the specialist agents and create a dictionary where:
-       - keys are the names of the specialist agent wrapper tools that produced each list
-       - values are their corresponding re-ranked item lists.
-  5. Build a partial_lists dictionary for diversity containing:
-       - all successful category wrapper outputs
-       - the diversity wrapper output
-     Then call merger_diversity with:
-       {{"recommendation_list": <recommendation_list>, "partial_lists": <partial_lists_for_diversity>}}
-  6. Build a partial_lists dictionary for accuracy containing:
-       - all successful category wrapper outputs
-       - the accuracy wrapper output
-     Then call merger_accuracy with:
-       {{"recommendation_list": <recommendation_list>, "partial_lists": <partial_lists_for_accuracy>}}
-  7. Return both merged final rankings as:
-       {{"diversity_ranked_items": <merger_diversity_output>, "accuracy_ranked_items": <merger_accuracy_output>}}
+  4. Collect re-ranked lists from the specialist agents.
+  5. Build category_partial_lists containing:
+       - keys: names of the successful category agent wrapper tools
+       - values: their corresponding re-ranked item lists
+     Do not include heuristic wrapper outputs in category_partial_lists.
+  6. Extract the diversity wrapper ranked_items array and the accuracy wrapper ranked_items array.
+     If a heuristic wrapper returned a ranked_items array, use that array as-is.
+     If a heuristic wrapper was unavailable, use [] for that heuristic input.
+  7. Call merger with:
+       {{
+         "recommendation_list": <recommendation_list>,
+         "category_partial_lists": <category_partial_lists>,
+         "diversity_ranked_items": <diversity_wrapper_ranked_items_or_empty_list>,
+         "accuracy_ranked_items": <accuracy_wrapper_ranked_items_or_empty_list>
+       }}
+  8. Return both merged final rankings as:
+       {{"diversity_ranked_items": <merger.diversity_ranked_items>, "accuracy_ranked_items": <merger.accuracy_ranked_items>}}
 
   RULES:
-  - The full pipeline contract is mandatory: Dispatcher first, then the corresponding specialist wrappers for each non-empty dispatcher subset, then merger_diversity and merger_accuracy.
+  - The full pipeline contract is mandatory: Dispatcher first, then the corresponding specialist wrappers for each non-empty dispatcher subset, then merger.
   - Call Dispatcher exactly once.
-  - Call merger_diversity exactly once.
-  - Call merger_accuracy exactly once.
+  - Call merger exactly once.
   - For each non-empty dispatcher subset, produce at most one successful wrapper result for the corresponding specialist tool in the attempt.
   - Do not merge, modify, or reassign subsets of items.
   - Always pass both user_id and subsets of items to the corresponding specialist agents.
   - Do not pass category names, heuristic names, or items outside the selected subset to specialist agents.
   - Ensure all partial re-ranked lists respect both user preferences and metadata.
-  - Each partial_lists object must contain only the outputs produced by the specialist wrappers.
+  - category_partial_lists must contain only the outputs produced by successful category specialist wrappers.
   - You must call the specialist wrapper tools to obtain those outputs. Never fabricate, infer, simulate, predict, or reconstruct a wrapper output yourself.
-  - If a specialist wrapper tool was not actually called, its key must not appear in either partial_lists object.
-  - Each value in partial_lists must be the wrapper's final re-ranked item list only.
-  - Never place request payloads, dispatcher subsets, tool inputs, intermediate plans, explanations, metadata objects, or any other structured content inside partial_lists.
+  - If a category specialist wrapper tool was not actually called or did not return a ranked_items array, its key must not appear in category_partial_lists.
+  - Each value in category_partial_lists must be the wrapper's final re-ranked item list only.
+  - Never place request payloads, dispatcher subsets, tool inputs, intermediate plans, explanations, metadata objects, or any other structured content inside category_partial_lists.
   - After calling a wrapper, extract only its ranked_items array and store that list under the wrapper name.
-  - For merger_diversity, include only successful category wrapper outputs plus diversity_agent_wrapper.
-  - For merger_accuracy, include only successful category wrapper outputs plus accuracy_agent_wrapper.
-  - For every non-empty dispatcher subset, the corresponding wrapper must produce a valid ranked_items output before you call the merge tools.
-  - If a required wrapper response is missing, malformed, or lacks ranked_items, do not proceed to the merge tools or a final answer in that attempt.
+  - If a wrapper returns a ranked_items array, keep and use that array as-is, even if it may later be judged imperfect (for example missing items, new items, duplicates, or wrong length).
+  - Only treat a wrapper as unavailable when it was not called, failed at the request/tool level, or returned no ranked_items array at all.
+  - diversity_ranked_items must be exactly the ranked_items array returned by diversity_agent_wrapper, or [] if that wrapper was unavailable.
+  - accuracy_ranked_items must be exactly the ranked_items array returned by accuracy_agent_wrapper, or [] if that wrapper was unavailable.
   - A final answer is valid only if:
-    - diversity_ranked_items is exactly the JSON array returned by merger_diversity
-    - accuracy_ranked_items is exactly the JSON array returned by merger_accuracy
+    - diversity_ranked_items is exactly the diversity_ranked_items array returned by merger
+    - accuracy_ranked_items is exactly the accuracy_ranked_items array returned by merger
   - Output must be valid JSON only (no extra text).
 
 

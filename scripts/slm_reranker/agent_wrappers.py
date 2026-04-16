@@ -59,7 +59,12 @@ def create_agent_wrappers(
                     payload["labels"] = labels
                 return json.dumps({"error": payload}, ensure_ascii=False)
 
-            def _record_wrapper_error(error_family: str, error_label: str, related_entity: str | None = None) -> None:
+            def _record_wrapper_error(
+                request_payload,
+                error_family: str,
+                error_label: str,
+                related_entity: str | None = None,
+            ) -> None:
                 """Record a wrapper-scoped error count when a callback is available."""
                 if error_counter is None:
                     return
@@ -235,6 +240,9 @@ def create_agent_wrappers(
                                 f"reason=\"{validation_feedback}\" "
                                 f"labels=\"{', '.join(validation_labels) if validation_labels else '-'}\""
                             )
+                            invalid_response = json.dumps({"ranked_items": ranked_items}, ensure_ascii=False)
+                            if not ENABLE_SPECIALIST_VALIDATION_RETRIES:
+                                return invalid_response
                             if not ENABLE_SPECIALIST_VALIDATION_RETRIES or validation_attempts >= effective_validation_retries:
                                 break
                             continue
@@ -256,7 +264,7 @@ def create_agent_wrappers(
                             return _error_response("request_error", f"Error invoking {agent_name}: {e}")
                         endpoint_label = _classify_endpoint_error_label(e)
                         if endpoint_label is not None:
-                            _record_wrapper_error("endpoint", endpoint_label)
+                            _record_wrapper_error(request_payload, "endpoint", endpoint_label)
                         if request_attempts >= max_request_retries:
                             print(
                                 f"❌ [SPECIALIST] WRAPPER_GIVEUP_REQUEST agent={agent_name} "

@@ -12,3 +12,5 @@ data/processed/user_profiles_per_category/
 data/raw/
 data/reranking_baselines/
 data/test_baselines/
+
+nohup.out

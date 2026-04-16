@@ -241,48 +241,73 @@ def _merge_specialist_lists(
     return merged_items
 
 
+def _build_merger_partial_lists(
+    category_partial_lists: dict[str, list[str]],
+    *,
+    heuristic_wrapper_name: str,
+    heuristic_ranked_items: list[str],
+) -> dict[str, list[str]]:
+    """Build the synthetic partial_lists view consumed by the deterministic merge logic."""
+    partial_lists = dict(category_partial_lists)
+    partial_lists[heuristic_wrapper_name] = list(heuristic_ranked_items)
+    return partial_lists
+
+
 @tool
-def merger_diversity(recommendation_list: list[str], partial_lists: dict[str, list[str]]) -> str:
+def merger(
+    recommendation_list: list[str],
+    category_partial_lists: dict[str, list[str]],
+    diversity_ranked_items: list[str],
+    accuracy_ranked_items: list[str],
+) -> str:
     """
-    Merge category outputs plus the diversity heuristic into a final ranking.
+    Merge category outputs once and produce both final rankings.
 
-    Formula:
-    - original recommendation_list contributes 1 / rank
-    - diversity contributes 1 / rank
-    - category agents contribute the average of their 1 / rank scores
+    Inputs:
+    - recommendation_list: original input ranking
+    - category_partial_lists: successful category-wrapper outputs only
+    - diversity_ranked_items: diversity wrapper ranked_items array
+    - accuracy_ranked_items: accuracy wrapper ranked_items array
 
-    Returns the merged ranking as a JSON array string.
+    Formulas:
+    - diversity output = input + diversity + avg(category scores)
+    - accuracy output = input + 1.5 * accuracy + avg(category scores)
+
+    Returns:
+        JSON object string:
+        {
+          "diversity_ranked_items": [...],
+          "accuracy_ranked_items": [...]
+        }
     """
-    print("\n🧠 [ORCHESTRATOR] TOOL_MERGER_DIVERSITY_START")
-    merged_items = _merge_specialist_lists(
-        recommendation_list,
-        partial_lists,
+    print("\n🧠 [ORCHESTRATOR] TOOL_MERGER_START")
+
+    diversity_partial_lists = _build_merger_partial_lists(
+        category_partial_lists,
         heuristic_wrapper_name=HEURISTIC_WRAPPER_BY_VARIANT["diversity"],
-        heuristic_weight=HEURISTIC_WEIGHT_BY_VARIANT["diversity"],
+        heuristic_ranked_items=diversity_ranked_items,
     )
-    return json.dumps(merged_items, ensure_ascii=False)
-
-
-@tool
-def merger_accuracy(recommendation_list: list[str], partial_lists: dict[str, list[str]]) -> str:
-    """
-    Merge category outputs plus the accuracy heuristic into a final ranking.
-
-    Formula:
-    - original recommendation_list contributes 1 / rank
-    - accuracy contributes 1.5 / rank
-    - category agents contribute the average of their 1 / rank scores
-
-    Returns the merged ranking as a JSON array string.
-    """
-    print("\n🧠 [ORCHESTRATOR] TOOL_MERGER_ACCURACY_START")
-    merged_items = _merge_specialist_lists(
-        recommendation_list,
-        partial_lists,
+    accuracy_partial_lists = _build_merger_partial_lists(
+        category_partial_lists,
         heuristic_wrapper_name=HEURISTIC_WRAPPER_BY_VARIANT["accuracy"],
-        heuristic_weight=HEURISTIC_WEIGHT_BY_VARIANT["accuracy"],
+        heuristic_ranked_items=accuracy_ranked_items,
     )
-    return json.dumps(merged_items, ensure_ascii=False)
+
+    merged_payload = {
+        "diversity_ranked_items": _merge_specialist_lists(
+            recommendation_list,
+            diversity_partial_lists,
+            heuristic_wrapper_name=HEURISTIC_WRAPPER_BY_VARIANT["diversity"],
+            heuristic_weight=HEURISTIC_WEIGHT_BY_VARIANT["diversity"],
+        ),
+        "accuracy_ranked_items": _merge_specialist_lists(
+            recommendation_list,
+            accuracy_partial_lists,
+            heuristic_wrapper_name=HEURISTIC_WRAPPER_BY_VARIANT["accuracy"],
+            heuristic_weight=HEURISTIC_WEIGHT_BY_VARIANT["accuracy"],
+        ),
+    }
+    return json.dumps(merged_payload, ensure_ascii=False)
 
 
 ## Specialist agents' tools 

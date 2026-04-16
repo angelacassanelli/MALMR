@@ -315,9 +315,6 @@ def classify_ranked_items_validation_errors(expected_items, ranked, expected_len
         labels.append("no_ranked_items")
         return labels
 
-    if len(normalized_ranked) != expected_len:
-        labels.append("wrong_length")
-
     if len(ranked_set) != len(normalized_ranked):
         labels.append("duplicate_item")
 
