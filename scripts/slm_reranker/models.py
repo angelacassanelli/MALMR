@@ -134,6 +134,225 @@ def load_vllm(model, base_url, max_tokens, temperature, api_key="EMPTY", timeout
     )
 
 
+_TOOL_CALL_PATTERN = re.compile(
+    r"<tool_call>\s*(.*?)\s*</tool_call>",
+    flags=re.DOTALL | re.IGNORECASE,
+)
+_FENCED_JSON_PATTERN = re.compile(
+    r"```json\s*(.*?)\s*```",
+    flags=re.DOTALL | re.IGNORECASE,
+)
+
+
+def _load_json_with_simple_balancing(text: str):
+    """Best-effort JSON loader for slightly truncated textual tool calls."""
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        open_braces = text.count("{")
+        close_braces = text.count("}")
+        open_brackets = text.count("[")
+        close_brackets = text.count("]")
+
+        if close_braces < open_braces or close_brackets < open_brackets:
+            balanced_text = (
+                text
+                + ("]" * max(open_brackets - close_brackets, 0))
+                + ("}" * max(open_braces - close_braces, 0))
+            )
+            return json.loads(balanced_text)
+        raise
+
+
+def _normalize_tool_args(arguments):
+    """Normalize tool-call arguments to a JSON-serializable object when possible."""
+    if isinstance(arguments, str):
+        try:
+            return json.loads(arguments)
+        except json.JSONDecodeError:
+            return arguments
+    return arguments
+
+
+def _to_raw_tool_call(payload: dict, *, index: int) -> dict | None:
+    """Convert multiple common textual tool-call payload shapes to OpenAI raw_tool_calls."""
+    if not isinstance(payload, dict):
+        return None
+
+    function_payload = payload.get("function")
+    tool_name = (
+        payload.get("name")
+        or payload.get("tool_name")
+        or (function_payload.get("name") if isinstance(function_payload, dict) else None)
+    )
+    if not tool_name:
+        return None
+
+    arguments = payload.get("arguments")
+    if arguments is None:
+        arguments = payload.get("args")
+    if arguments is None:
+        arguments = payload.get("parameters")
+    if arguments is None and isinstance(function_payload, dict):
+        arguments = function_payload.get("arguments")
+    if arguments is None:
+        arguments = {}
+
+    normalized_arguments = _normalize_tool_args(arguments)
+    return {
+        "id": payload.get("id", f"textual-tool-call-{index}"),
+        "index": payload.get("index", index),
+        "type": "function",
+        "function": {
+            "name": tool_name,
+            "arguments": json.dumps(normalized_arguments),
+        },
+    }
+
+
+def _payload_to_raw_tool_calls(payload, *, start_index: int = 0) -> list[dict]:
+    """Convert a dict/list payload into a list of OpenAI-style raw tool calls."""
+    raw_tool_calls = []
+
+    if isinstance(payload, dict):
+        raw_tool_call = _to_raw_tool_call(payload, index=start_index)
+        if raw_tool_call is not None:
+            raw_tool_calls.append(raw_tool_call)
+        return raw_tool_calls
+
+    if isinstance(payload, list):
+        for offset, item in enumerate(payload):
+            if not isinstance(item, dict):
+                return []
+            raw_tool_call = _to_raw_tool_call(item, index=start_index + offset)
+            if raw_tool_call is None:
+                return []
+            raw_tool_calls.append(raw_tool_call)
+
+    return raw_tool_calls
+
+
+def _extract_tool_calls_from_content(content: str) -> tuple[list[dict], str]:
+    """
+    Recover tool calls encoded as assistant text.
+
+    Supported formats:
+    - one or more <tool_call>{...}</tool_call> XML blocks
+    - a fenced ```json``` block containing a tool-call dict or list
+    - a raw JSON dict/list containing a tool-call payload
+    """
+    raw_tool_calls = []
+    content = content or ""
+    cleaned_content = content
+
+    for match in _TOOL_CALL_PATTERN.finditer(content):
+        candidate = match.group(1).strip()
+        try:
+            payload = _load_json_with_simple_balancing(candidate)
+        except json.JSONDecodeError:
+            continue
+
+        raw_tool_calls.extend(
+            _payload_to_raw_tool_calls(payload, start_index=len(raw_tool_calls))
+        )
+
+    if raw_tool_calls:
+        cleaned_content = _TOOL_CALL_PATTERN.sub("", content).strip()
+        return raw_tool_calls, cleaned_content
+
+    candidates = []
+    stripped = content.strip()
+    if stripped:
+        candidates.append(stripped)
+    candidates.extend(block.strip() for block in _FENCED_JSON_PATTERN.findall(content))
+
+    for candidate in candidates:
+        try:
+            payload = _load_json_with_simple_balancing(candidate)
+        except json.JSONDecodeError:
+            continue
+
+        raw_tool_calls = _payload_to_raw_tool_calls(payload)
+        if raw_tool_calls:
+            return raw_tool_calls, ""
+
+    return [], content
+
+
+def _patch_openai_tool_call_parser() -> None:
+    """Patch OpenAI-compatible chat models to recover textual tool calls."""
+    if ChatOpenAI is None:
+        return
+
+    try:
+        import langchain_openai.chat_models.base as openai_chat
+    except Exception:
+        return
+
+    if getattr(openai_chat, "_slmreranker_textual_tool_patch_applied", False):
+        return
+
+    original_parse_tool_call = getattr(openai_chat, "parse_tool_call", None)
+    original_convert_dict_to_message = getattr(openai_chat, "_convert_dict_to_message", None)
+    original_convert_delta_to_message_chunk = getattr(openai_chat, "_convert_delta_to_message_chunk", None)
+
+    if not callable(original_convert_dict_to_message):
+        return
+
+    if callable(original_parse_tool_call):
+        def _parse_tool_call_with_double_json(raw_tool_call, *, partial=False, strict=False, return_id=True):
+            parsed = original_parse_tool_call(
+                raw_tool_call, partial=partial, strict=strict, return_id=return_id
+            )
+            if parsed and isinstance(parsed.get("args"), str):
+                try:
+                    parsed["args"] = json.loads(parsed["args"])
+                    tool_name = parsed.get("name", "unknown_tool")
+                    print(f"⚠️ [ORCHESTRATOR] TOOL_ARGS_PATCHED tool={tool_name}")
+                except json.JSONDecodeError:
+                    pass
+            return parsed
+
+        openai_chat.parse_tool_call = _parse_tool_call_with_double_json
+
+    def _convert_dict_to_message_with_textual_tool_calls(_dict):
+        if _dict.get("role") == "assistant" and not _dict.get("tool_calls"):
+            content = _dict.get("content", "") or ""
+            raw_tool_calls, cleaned_content = _extract_tool_calls_from_content(content)
+            if raw_tool_calls:
+                patched_dict = dict(_dict)
+                patched_dict["tool_calls"] = raw_tool_calls
+                patched_dict["content"] = cleaned_content
+                print(
+                    f"⚠️ [ORCHESTRATOR] TEXTUAL_TOOL_CALLS_RECOVERED "
+                    f"source=openai_assistant_content count={len(raw_tool_calls)}"
+                )
+                return original_convert_dict_to_message(patched_dict)
+        return original_convert_dict_to_message(_dict)
+
+    openai_chat._convert_dict_to_message = _convert_dict_to_message_with_textual_tool_calls
+
+    if callable(original_convert_delta_to_message_chunk):
+        def _convert_delta_to_message_chunk_with_textual_tool_calls(_dict, default_class):
+            if _dict.get("role") == "assistant" and not _dict.get("tool_calls"):
+                content = _dict.get("content", "") or ""
+                raw_tool_calls, cleaned_content = _extract_tool_calls_from_content(content)
+                if raw_tool_calls:
+                    patched_dict = dict(_dict)
+                    patched_dict["tool_calls"] = raw_tool_calls
+                    patched_dict["content"] = cleaned_content
+                    print(
+                        f"⚠️ [ORCHESTRATOR] TEXTUAL_TOOL_CALLS_RECOVERED "
+                        f"source=openai_assistant_chunk count={len(raw_tool_calls)}"
+                    )
+                    return original_convert_delta_to_message_chunk(patched_dict, default_class)
+            return original_convert_delta_to_message_chunk(_dict, default_class)
+
+        openai_chat._convert_delta_to_message_chunk = _convert_delta_to_message_chunk_with_textual_tool_calls
+
+    openai_chat._slmreranker_textual_tool_patch_applied = True
+
+
 def _patch_hf_tool_call_parser() -> None:
     """Patch HF tool-call parsing for textual tool calls in both invoke and stream paths."""
     try:
@@ -153,109 +372,6 @@ def _patch_hf_tool_call_parser() -> None:
         or not callable(original_convert_chunk_to_message_chunk)
     ):
         return
-
-    tool_call_pattern = re.compile(
-        r"<tool_call>\s*(\{.*?\})\s*</tool_call>",
-        flags=re.DOTALL,
-    )
-    fenced_json_pattern = re.compile(
-        r"```json\s*(.*?)\s*```",
-        flags=re.DOTALL | re.IGNORECASE,
-    )
-
-    def _load_json_with_simple_balancing(text: str):
-        """Best-effort JSON loader for slightly truncated textual tool calls."""
-        try:
-            return json.loads(text)
-        except json.JSONDecodeError:
-            open_braces = text.count("{")
-            close_braces = text.count("}")
-            open_brackets = text.count("[")
-            close_brackets = text.count("]")
-
-            if close_braces < open_braces or close_brackets < open_brackets:
-                balanced_text = (
-                    text
-                    + ("]" * max(open_brackets - close_brackets, 0))
-                    + ("}" * max(open_braces - close_braces, 0))
-                )
-                return json.loads(balanced_text)
-            raise
-
-    def _normalize_tool_args(arguments):
-        if isinstance(arguments, str):
-            try:
-                return json.loads(arguments)
-            except json.JSONDecodeError:
-                return arguments
-        return arguments
-
-    def _to_raw_tool_call(payload: dict, *, index: int) -> dict | None:
-        tool_name = payload.get("name")
-        if not tool_name:
-            return None
-
-        arguments = _normalize_tool_args(payload.get("arguments", {}))
-        return {
-            "id": payload.get("id", f"textual-tool-call-{index}"),
-            "index": payload.get("index", index),
-            "type": "function",
-            "function": {
-                "name": tool_name,
-                "arguments": json.dumps(arguments),
-            },
-        }
-
-    def _extract_tool_calls_from_content(content: str) -> tuple[list[dict], str]:
-        raw_tool_calls = []
-        content = content or ""
-        cleaned_content = content
-
-        for index, match in enumerate(tool_call_pattern.finditer(content)):
-            try:
-                payload = _load_json_with_simple_balancing(match.group(1))
-            except json.JSONDecodeError:
-                continue
-
-            raw_tool_call = _to_raw_tool_call(payload, index=index)
-            if raw_tool_call is not None:
-                raw_tool_calls.append(raw_tool_call)
-
-        if raw_tool_calls:
-            cleaned_content = tool_call_pattern.sub("", content).strip()
-            return raw_tool_calls, cleaned_content
-
-        candidates = []
-        stripped = content.strip()
-        if stripped:
-            candidates.append(stripped)
-        candidates.extend(block.strip() for block in fenced_json_pattern.findall(content))
-
-        for candidate in candidates:
-            try:
-                payload = _load_json_with_simple_balancing(candidate)
-            except json.JSONDecodeError:
-                continue
-
-            if isinstance(payload, dict):
-                raw_tool_call = _to_raw_tool_call(payload, index=0)
-                if raw_tool_call is not None:
-                    return [raw_tool_call], ""
-
-            if isinstance(payload, list):
-                for index, item in enumerate(payload):
-                    if not isinstance(item, dict):
-                        raw_tool_calls = []
-                        break
-                    raw_tool_call = _to_raw_tool_call(item, index=index)
-                    if raw_tool_call is None:
-                        raw_tool_calls = []
-                        break
-                    raw_tool_calls.append(raw_tool_call)
-                if raw_tool_calls:
-                    return raw_tool_calls, ""
-
-        return [], content
 
     def _parse_tool_call_with_double_json(raw_tool_call, *, partial=False, strict=False, return_id=True):
         parsed = original_parse_tool_call(
@@ -407,6 +523,7 @@ def load_models(config):
         llm, slm = loaded_models
 
     elif backend == Backend.VLLM:
+        _patch_openai_tool_call_parser()
         cfg = MODELS.get(Backend.VLLM)
 
         for model in models_to_load:
