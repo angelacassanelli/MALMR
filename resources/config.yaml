@@ -48,7 +48,7 @@ models:
       model: "Qwen/Qwen3-4B"
       base_url: "http://10.74.1.7:8000/v1"
       api_key: "EMPTY"
-      max_tokens: 1024
+      max_tokens: 768
       timeout_s: 300
   
 
