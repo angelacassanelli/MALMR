@@ -301,6 +301,81 @@ def validate_ranked_items(expected_items, ranked, expected_len):
     return (len(reasons) == 0), reasons
 
 
+def classify_ranked_items_policy_errors(
+    expected_items,
+    ranked,
+    expected_len,
+    *,
+    allow_missing: bool = False,
+    allow_empty: bool = False,
+) -> list[str]:
+    """Return validation labels under a configurable ranked-list policy."""
+    if isinstance(expected_items, str):
+        expected_items = [it.strip() for it in expected_items.split(",") if it.strip()]
+
+    labels = []
+    normalized_ranked = [str(item).strip() for item in ranked if str(item).strip()] if ranked else []
+    expected_set = set(expected_items)
+    ranked_set = set(normalized_ranked)
+
+    if not normalized_ranked:
+        if not allow_empty:
+            labels.append("no_ranked_items")
+        return labels
+
+    if len(normalized_ranked) > expected_len:
+        labels.append("too_many_items")
+
+    if len(ranked_set) != len(normalized_ranked):
+        labels.append("duplicate_item")
+
+    if ranked_set - expected_set:
+        labels.append("new_item")
+
+    if not allow_missing and expected_set - ranked_set:
+        labels.append("missing_item")
+
+    return labels
+
+
+def validate_ranked_items_allow_missing(
+    expected_items,
+    ranked,
+    expected_len,
+    *,
+    allow_empty: bool = False,
+):
+    """
+    Validate that ranked items contain no new/duplicate IDs and do not exceed expected_len.
+
+    Missing items are allowed.
+    """
+    labels = classify_ranked_items_policy_errors(
+        expected_items,
+        ranked,
+        expected_len,
+        allow_missing=True,
+        allow_empty=allow_empty,
+    )
+
+    reasons = []
+    if "no_ranked_items" in labels:
+        reasons.append("no ranked items parsed")
+    if "too_many_items" in labels:
+        reasons.append(f"ranked list length > {expected_len}")
+    if "duplicate_item" in labels:
+        reasons.append("duplicate item IDs in ranked list")
+    if "new_item" in labels:
+        if isinstance(expected_items, str):
+            expected_items = [it.strip() for it in expected_items.split(",") if it.strip()]
+        expected_set = set(expected_items)
+        normalized_ranked = [str(item).strip() for item in ranked if str(item).strip()] if ranked else []
+        extra = sorted(set(normalized_ranked) - expected_set)
+        reasons.append(f"ranked list contains items not in input list: {extra}")
+
+    return (len(labels) == 0), reasons
+
+
 def classify_ranked_items_validation_errors(expected_items, ranked, expected_len) -> list[str]:
     """Return stable labels for common ranked-list validation failures."""
     if isinstance(expected_items, str):

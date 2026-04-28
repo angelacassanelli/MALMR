@@ -1,0 +1,44 @@
+# Requirements for the current non-test codebase on branch `hyb-hf-vllm`.
+# Scope:
+# - scripts/slm_reranker
+# - scripts/utils
+# - scripts/data_processing
+# - scripts/metrics
+#
+# Removed on this branch and therefore not included:
+# - Ollama / langchain-ollama
+# - Hugging Face local pipeline backend
+# - scripts/test
+
+# LLM / agent stack
+langchain==1.2.6
+langchain-core==1.2.7
+langgraph==1.0.3
+langgraph-prebuilt==1.0.4
+langgraph-checkpoint==3.0.1
+langgraph-sdk==0.2.9
+langchain-huggingface==1.2.0
+# Required by the OpenAI-compatible vLLM client used in `vllm` and `hybrid`.
+langchain-openai==1.0.3
+# Imported directly for OpenAI-compatible error classes and client transport.
+openai>=2.0,<3.0.0
+huggingface-hub==0.36.0
+requests==2.32.5
+PyYAML==6.0.3
+
+# Data / processing
+pandas==2.3.3
+numpy==2.2.6
+scipy==1.16.3
+jsonlines==4.0.0
+orjson==3.11.4
+tqdm==4.67.1
+sortedcontainers==2.4.0
+
+# NLP / metadata extraction
+spacy==3.8.11
+scikit-learn==1.7.2
+en-core-web-lg @ https://github.com/explosion/spacy-models/releases/download/en_core_web_lg-3.8.0/en_core_web_lg-3.8.0-py3-none-any.whl
+
+# Plotting
+matplotlib==3.10.8

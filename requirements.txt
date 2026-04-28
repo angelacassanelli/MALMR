@@ -5,7 +5,6 @@ langgraph==1.0.3
 langgraph-prebuilt==1.0.4
 langgraph-checkpoint==3.0.1
 langgraph-sdk==0.2.9
-langchain-ollama==1.0.0
 langchain-openai==1.0.3
 openai>=2.0,<3.0.0
 deepagents==0.2.7

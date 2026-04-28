@@ -1,12 +1,10 @@
 import json
-import time
 from requests.exceptions import ReadTimeout, ConnectionError, SSLError, ChunkedEncodingError
 from huggingface_hub.utils import HfHubHTTPError
 from langchain.tools import tool
 from utils import (
     classify_ranked_items_validation_errors,
     extract_ranked_items_from_text,
-    validate_ranked_items,
 )
 
 try:
@@ -56,6 +54,24 @@ def _classify_endpoint_error_label(error) -> str | None:
     if isinstance(error, json.JSONDecodeError):
         return "provider_json_decode"
     return None
+
+
+def _normalize_specialist_ranked_items(expected_items: list[str], ranked_items: list[str]) -> list[str]:
+    """Drop hallucinated and duplicate items while preserving the original output order."""
+    expected_set = {str(item).strip() for item in expected_items if str(item).strip()}
+    seen = set()
+    normalized_items = []
+
+    for item in ranked_items:
+        normalized_item = str(item).strip()
+        if not normalized_item:
+            continue
+        if normalized_item not in expected_set or normalized_item in seen:
+            continue
+        seen.add(normalized_item)
+        normalized_items.append(normalized_item)
+
+    return normalized_items
 
 def create_agent_wrappers(
     specialist_agents: dict,
@@ -214,157 +230,100 @@ def create_agent_wrappers(
                         )
                         return cached_response
 
-                max_request_retries = 10
-                max_validation_retries = 10
-                effective_validation_retries = max_validation_retries if ENABLE_SPECIALIST_VALIDATION_RETRIES else 1
-                base_backoff_s = SPECIALIST_REQUEST_BACKOFF_BASE_S
-                backoff_s = base_backoff_s
-                request_attempts = 0
-                validation_attempts = 0
-                validation_feedback = None
+                try:
+                    print(f"🤖 [SPECIALIST] WRAPPER_CALL agent={agent_name} request={request_text}")
+                    result = agent.invoke({
+                        "messages": _build_messages(request_text, None, expected_items)
+                    })
+                    final_message = result["messages"][-1]
+                    result_text = getattr(final_message, "text", None)
+                    if result_text is None:
+                        result_text = getattr(final_message, "content", "")
+                    if not isinstance(result_text, str):
+                        result_text = str(result_text)
 
-                while True:
-                    try:
-                        print(f"🤖 [SPECIALIST] WRAPPER_CALL agent={agent_name} request={request_text}")
-                        result = agent.invoke({
-                            "messages": _build_messages(request_text, validation_feedback, expected_items)
-                        })
-                        final_message = result["messages"][-1]
-                        result_text = getattr(final_message, "text", None)
-                        if result_text is None:
-                            result_text = getattr(final_message, "content", "")
-                        if not isinstance(result_text, str):
-                            result_text = str(result_text)
+                    if expected_items:
+                        raw_ranked_items = extract_ranked_items_from_text(
+                            result_text,
+                            len(expected_items),
+                            allowed_items=expected_items,
+                            allow_id_fallback=False,
+                            truncate_to_max_items=False,
+                        )
+                        raw_validation_labels = classify_ranked_items_validation_errors(
+                            expected_items,
+                            raw_ranked_items,
+                            len(expected_items),
+                        )
+                        ranked_items = _normalize_specialist_ranked_items(
+                            expected_items,
+                            raw_ranked_items,
+                        )
+                        normalized_validation_labels = classify_ranked_items_validation_errors(
+                            expected_items,
+                            ranked_items,
+                            len(expected_items),
+                        )
+                        response_labels = list(
+                            dict.fromkeys(raw_validation_labels + normalized_validation_labels)
+                        )
 
-                        if expected_items:
-                            ranked_items = extract_ranked_items_from_text(
-                                result_text,
-                                len(expected_items),
-                                allowed_items=expected_items,
-                                allow_id_fallback=False,
-                                truncate_to_max_items=False,
-                            )
-                            is_valid, invalid_reasons = validate_ranked_items(
-                                expected_items,
-                                ranked_items,
-                                len(expected_items),
-                            )
-                            if is_valid:
-                                normalized_response = json.dumps({"ranked_items": ranked_items}, ensure_ascii=False)
-                                if cache_key is not None:
-                                    validated_output_cache[cache_key] = normalized_response
-                                return normalized_response
-
-                            validation_attempts += 1
-                            validation_labels = classify_ranked_items_validation_errors(
-                                expected_items,
-                                ranked_items,
-                                len(expected_items),
-                            )
-                            validation_feedback = "; ".join(invalid_reasons)
+                        if response_labels:
+                            for label in response_labels:
+                                _record_wrapper_error(request_payload, "response", label)
+                        if raw_ranked_items != ranked_items:
                             print(
-                                f"⚠️ [SPECIALIST] WRAPPER_INVALID_OUTPUT agent={agent_name} "
-                                f"attempt={validation_attempts}/{effective_validation_retries} "
-                                f"reason=\"{validation_feedback}\" "
-                                f"labels=\"{', '.join(validation_labels) if validation_labels else '-'}\""
+                                f"⚠️ [SPECIALIST] WRAPPER_NORMALIZED_OUTPUT agent={agent_name} "
+                                f"labels=\"{', '.join(response_labels) if response_labels else '-'}\" "
+                                f"raw_items={len(raw_ranked_items)} normalized_items={len(ranked_items)}"
                             )
-                            invalid_response = json.dumps({"ranked_items": ranked_items}, ensure_ascii=False)
-                            if not ENABLE_SPECIALIST_VALIDATION_RETRIES:
-                                return invalid_response
-                            if not ENABLE_SPECIALIST_VALIDATION_RETRIES or validation_attempts >= effective_validation_retries:
-                                break
-                            continue
+                        normalized_response = json.dumps({"ranked_items": ranked_items}, ensure_ascii=False)
+                        if response_labels and raw_ranked_items == ranked_items:
+                            print(
+                                f"⚠️ [SPECIALIST] WRAPPER_ACCEPTED_WITH_LABELS agent={agent_name} "
+                                f"labels=\"{', '.join(response_labels)}\" "
+                                f"items={len(ranked_items)}"
+                            )
+                        if cache_key is not None:
+                            validated_output_cache[cache_key] = normalized_response
+                        return normalized_response
 
-                        return result_text
-                    except TRANSIENT_REQUEST_EXCEPTIONS as e:
-                        request_attempts += 1
-                        status = getattr(e, "response", None)
-                        status_code = getattr(status, "status_code", None)
-                        if status_code is None:
-                            status_code = getattr(e, "status_code", None)
-                        is_server_error = status_code is not None and 500 <= status_code < 600
-                        is_timeout = isinstance(e, (ReadTimeout, TimeoutError) + OPENAI_TIMEOUT_EXCEPTIONS)
-                        is_network = isinstance(e, (ConnectionError, SSLError, ChunkedEncodingError) + OPENAI_NETWORK_EXCEPTIONS)
-                        is_malformed_provider_response = isinstance(e, json.JSONDecodeError)
-                        if not is_timeout and not is_server_error and not is_network and not is_malformed_provider_response:
-                            print(
-                                f"❌ [SPECIALIST] WRAPPER_GIVEUP_REQUEST agent={agent_name} "
-                                f"attempts={request_attempts} error={type(e).__name__} message=\"{e}\""
-                            )
-                            return _error_response("request_error", f"Error invoking {agent_name}: {e}")
-                        endpoint_label = _classify_endpoint_error_label(e)
-                        if endpoint_label is not None:
-                            _record_wrapper_error(request_payload, "endpoint", endpoint_label)
-                        if request_attempts >= max_request_retries:
-                            print(
-                                f"❌ [SPECIALIST] WRAPPER_GIVEUP_REQUEST agent={agent_name} "
-                                f"attempts={max_request_retries} error={type(e).__name__} message=\"{e}\""
-                            )
-                            return _error_response(
-                                "request_error",
-                                (
-                                    f"Request error invoking {agent_name} after "
-                                    f"{max_request_retries} attempts: {type(e).__name__}: {e}"
-                                ),
-                            )
+                    return result_text
+                except TRANSIENT_REQUEST_EXCEPTIONS as e:
+                    status = getattr(e, "response", None)
+                    status_code = getattr(status, "status_code", None)
+                    if status_code is None:
+                        status_code = getattr(e, "status_code", None)
+                    is_server_error = status_code is not None and 500 <= status_code < 600
+                    is_timeout = isinstance(e, (ReadTimeout, TimeoutError) + OPENAI_TIMEOUT_EXCEPTIONS)
+                    is_network = isinstance(e, (ConnectionError, SSLError, ChunkedEncodingError) + OPENAI_NETWORK_EXCEPTIONS)
+                    is_malformed_provider_response = isinstance(e, json.JSONDecodeError)
+                    if not is_timeout and not is_server_error and not is_network and not is_malformed_provider_response:
                         print(
-                            f"⚠️ [SPECIALIST] WRAPPER_REQUEST_RETRY agent={agent_name} "
-                            f"attempt={request_attempts}/{max_request_retries} "
-                            f"error={type(e).__name__} retry_in_s={backoff_s}"
+                            f"❌ [SPECIALIST] WRAPPER_GIVEUP_REQUEST agent={agent_name} "
+                            f"attempts=1 error={type(e).__name__} message=\"{e}\""
                         )
-                        time.sleep(backoff_s)
-                        backoff_s *= 2
-                    except Exception as e:
-                        print(
-                            f"❌ [SPECIALIST] WRAPPER_UNEXPECTED_ERROR agent={agent_name} "
-                            f"error={type(e).__name__} message=\"{e}\""
-                        )
-                        return _error_response(
-                            "unexpected_error",
-                            f"Unexpected error invoking {agent_name}: {type(e).__name__}: {e}",
-                        )
-
-                if expected_items and validation_attempts >= effective_validation_retries:
+                        return _error_response("request_error", f"Error invoking {agent_name}: {e}")
+                    endpoint_label = _classify_endpoint_error_label(e)
+                    if endpoint_label is not None:
+                        _record_wrapper_error(request_payload, "endpoint", endpoint_label)
                     print(
-                        f"❌ [SPECIALIST] WRAPPER_GIVEUP_VALIDATION agent={agent_name} "
-                        f"attempts={effective_validation_retries} reason=\"{validation_feedback}\""
+                        f"❌ [SPECIALIST] WRAPPER_GIVEUP_REQUEST agent={agent_name} "
+                        f"attempts=1 error={type(e).__name__} message=\"{e}\""
                     )
                     return _error_response(
-                        "invalid_ranked_items",
-                        (
-                            f"Invalid output from {agent_name} after "
-                            f"{effective_validation_retries} validation attempts: {validation_feedback}"
-                        ),
-                        labels=classify_ranked_items_validation_errors(
-                            expected_items,
-                            ranked_items if 'ranked_items' in locals() else [],
-                            len(expected_items),
-                        ),
+                        "request_error",
+                        f"Request error invoking {agent_name} after 1 attempts: {type(e).__name__}: {e}",
                     )
-
-                if expected_items and validation_attempts > 0:
+                except Exception as e:
+                    print(
+                        f"❌ [SPECIALIST] WRAPPER_UNEXPECTED_ERROR agent={agent_name} "
+                        f"error={type(e).__name__} message=\"{e}\""
+                    )
                     return _error_response(
-                        "invalid_ranked_items",
-                        f"Invalid output from {agent_name}: {validation_feedback}",
-                        labels=classify_ranked_items_validation_errors(
-                            expected_items,
-                            ranked_items if 'ranked_items' in locals() else [],
-                            len(expected_items),
-                        ),
+                        "unexpected_error",
+                        f"Unexpected error invoking {agent_name}: {type(e).__name__}: {e}",
                     )
-
-                print(
-                    f"❌ [SPECIALIST] WRAPPER_GIVEUP_NO_RESULT agent={agent_name} "
-                    f"request_attempts={request_attempts} validation_attempts={validation_attempts}"
-                )
-                return _error_response(
-                    "request_error",
-                    (
-                        f"Request loop ended for {agent_name} without a valid response "
-                        f"after {request_attempts} request attempts and "
-                        f"{validation_attempts} validation attempts."
-                    ),
-                )
 
             return _tool
 

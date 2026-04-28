@@ -1,8 +1,7 @@
 from enum import Enum
-from langchain_ollama import ChatOllama
 import json
 import re
-from langchain_huggingface import ChatHuggingFace, HuggingFaceEndpoint, HuggingFacePipeline
+from langchain_huggingface import ChatHuggingFace, HuggingFaceEndpoint
 
 try:
     from langchain_openai import ChatOpenAI
@@ -15,38 +14,15 @@ class Backend(str, Enum):
     Enum representing supported model backends.
 
     Attributes:
-        OLLAMA: Ollama LLM backend.
-        HF: Generic HuggingFace backend (for local or remote).
-        HF_LOCAL: HuggingFace local pipeline backend.
+        HF: HuggingFace config section key.
         HF_REMOTE: HuggingFace remote endpoint backend.
+        HYBRID: HuggingFace remote orchestrator + local vLLM specialists.
         VLLM: OpenAI-compatible vLLM server backend.
     """
-    OLLAMA = "ollama"
     HF = "huggingface"
-    HF_LOCAL = "huggingface_local"
     HF_REMOTE = "huggingface_remote"
+    HYBRID = "hybrid"
     VLLM = "vllm"
-
-
-def load_ollama(model, num_ctx, num_predict, temperature):
-    """
-    Load a ChatOllama model.
-
-    Args:
-        model (str): Ollama model ID (e.g., "qwen3:8b").
-        num_ctx (int): Max context length in tokens.
-        num_predict (int): Max tokens to generate.
-        temperature (float): Sampling temperature.
-
-    Returns:
-        ChatOllama: Loaded Ollama chat model.
-    """
-    return ChatOllama(
-        model=model,
-        temperature=temperature,
-        num_ctx=num_ctx,
-        num_predict=num_predict
-    )
 
 
 def load_hf_remote(model, task, max_new_tokens, temperature):
@@ -71,32 +47,6 @@ def load_hf_remote(model, task, max_new_tokens, temperature):
             timeout=600
         )
     )
-
-
-def load_hf_local(model, task, max_new_tokens, temperature):
-    """
-    Load a HuggingFace local chat model via pipeline.
-
-    Args:
-        model (str): Local model ID.
-        task (str): Task type (e.g., "text-generation").
-        max_new_tokens (int): Max tokens to generate.
-        temperature (float): Sampling temperature.
-
-    Returns:
-        ChatHuggingFace: Loaded local HuggingFace chat model.
-    """
-    return ChatHuggingFace(
-        llm=HuggingFacePipeline.from_model_id(
-            model_id=model,
-            task=task,
-            pipeline_kwargs={
-                "max_new_tokens": max_new_tokens,
-                "temperature": temperature
-            }
-        )
-    )
-
 
 def load_vllm(model, base_url, max_tokens, temperature, api_key="EMPTY", timeout_s=600):
     """
@@ -168,10 +118,31 @@ def _normalize_tool_args(arguments):
     """Normalize tool-call arguments to a JSON-serializable object when possible."""
     if isinstance(arguments, str):
         try:
-            return json.loads(arguments)
+            return _load_json_with_simple_balancing(arguments)
         except json.JSONDecodeError:
             return arguments
     return arguments
+
+
+def _content_to_text(content) -> str:
+    """Best-effort conversion of structured chat content blocks to plain text."""
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, dict):
+        for key in ("text", "content", "value"):
+            value = content.get(key)
+            if isinstance(value, str):
+                return value
+            if isinstance(value, dict):
+                nested_value = value.get("value")
+                if isinstance(nested_value, str):
+                    return nested_value
+        return json.dumps(content, ensure_ascii=False)
+    if isinstance(content, list):
+        return "".join(_content_to_text(block) for block in content)
+    return str(content)
 
 
 def _to_raw_tool_call(payload: dict, *, index: int) -> dict | None:
@@ -306,7 +277,7 @@ def _patch_openai_tool_call_parser() -> None:
             )
             if parsed and isinstance(parsed.get("args"), str):
                 try:
-                    parsed["args"] = json.loads(parsed["args"])
+                    parsed["args"] = _load_json_with_simple_balancing(parsed["args"])
                     tool_name = parsed.get("name", "unknown_tool")
                     print(f"⚠️ [ORCHESTRATOR] TOOL_ARGS_PATCHED tool={tool_name}")
                 except json.JSONDecodeError:
@@ -317,7 +288,7 @@ def _patch_openai_tool_call_parser() -> None:
 
     def _convert_dict_to_message_with_textual_tool_calls(_dict):
         if _dict.get("role") == "assistant" and not _dict.get("tool_calls"):
-            content = _dict.get("content", "") or ""
+            content = _content_to_text(_dict.get("content", ""))
             raw_tool_calls, cleaned_content = _extract_tool_calls_from_content(content)
             if raw_tool_calls:
                 patched_dict = dict(_dict)
@@ -334,8 +305,9 @@ def _patch_openai_tool_call_parser() -> None:
 
     if callable(original_convert_delta_to_message_chunk):
         def _convert_delta_to_message_chunk_with_textual_tool_calls(_dict, default_class):
-            if _dict.get("role") == "assistant" and not _dict.get("tool_calls"):
-                content = _dict.get("content", "") or ""
+            role = _dict.get("role")
+            if role in (None, "assistant") and not _dict.get("tool_calls"):
+                content = _content_to_text(_dict.get("content", ""))
                 raw_tool_calls, cleaned_content = _extract_tool_calls_from_content(content)
                 if raw_tool_calls:
                     patched_dict = dict(_dict)
@@ -379,7 +351,7 @@ def _patch_hf_tool_call_parser() -> None:
         )
         if parsed and isinstance(parsed.get("args"), str):
             try:
-                parsed_args = json.loads(parsed["args"])
+                parsed_args = _load_json_with_simple_balancing(parsed["args"])
                 parsed["args"] = parsed_args
                 tool_name = parsed.get("name", "unknown_tool")
                 print(f"⚠️ [ORCHESTRATOR] TOOL_ARGS_PATCHED tool={tool_name}")
@@ -389,7 +361,7 @@ def _patch_hf_tool_call_parser() -> None:
 
     def _convert_dict_to_message_with_textual_tool_calls(_dict):
         if _dict.get("role") == "assistant" and not _dict.get("tool_calls"):
-            content = _dict.get("content", "") or ""
+            content = _content_to_text(_dict.get("content", ""))
             raw_tool_calls, cleaned_content = _extract_tool_calls_from_content(content)
             if raw_tool_calls:
                 patched_dict = dict(_dict)
@@ -406,8 +378,9 @@ def _patch_hf_tool_call_parser() -> None:
         except (KeyError, IndexError, TypeError):
             return original_convert_chunk_to_message_chunk(chunk, default_class)
 
-        if delta.get("role") == "assistant" and not delta.get("tool_calls"):
-            content = delta.get("content", "") or ""
+        role = delta.get("role")
+        if role in (None, "assistant") and not delta.get("tool_calls"):
+            content = _content_to_text(delta.get("content", ""))
             raw_tool_calls, cleaned_content = _extract_tool_calls_from_content(content)
             if raw_tool_calls:
                 patched_chunk = dict(chunk)
@@ -435,25 +408,28 @@ def load_models(config):
     Load LLM and SLM chat models based on the configuration.
 
     Supports backends:
-      - Ollama
-      - HuggingFace local
       - HuggingFace remote
       - vLLM via OpenAI-compatible server
+      - Hybrid (HF remote orchestrator + local vLLM specialists)
 
     Args:
         CONFIG (dict): Configuration dictionary with model settings.
             Example structure:
             {
                 "models": {
-                    "backend": "ollama",
+                    "backend": "hybrid",
                     "temperature": 0,
-                    "ollama": {
-                        "llm": {"model": "qwen3:8b", "num_ctx": 40960, "num_predict": 4096},
-                        "slm": {"model": "qwen3:4b", "num_ctx": 262144, "num_predict": 40960}
-                    },
                     "huggingface": {
                         "llm": {"model": "Qwen/Qwen3-14B", "task": "text-generation", "max_new_tokens": 4096},
                         "slm": {"model": "Qwen/Qwen3-8B", "task": "text-generation", "max_new_tokens": 4096}
+                    },
+                    "vllm": {
+                        "llm": {"model": "Qwen/Qwen3-8B", "base_url": "...", "max_tokens": 2048},
+                        "slm": {"model": "Qwen/Qwen3-4B", "base_url": "...", "max_tokens": 768}
+                    },
+                    "hybrid": {
+                        "llm": {"model": "Qwen/Qwen3-30B-A3B-Instruct-2507", "task": "text-generation", "max_new_tokens": 4096},
+                        "slm": {"model": "Qwen/Qwen2.5-14B-Instruct", "base_url": "...", "max_tokens": 2048}
                     }
                 }
             }
@@ -477,27 +453,7 @@ def load_models(config):
     models_to_load = ["llm", "slm"]
     loaded_models = []
 
-    if backend == Backend.OLLAMA:
-        cfg = MODELS.get(Backend.OLLAMA)
-
-        for model in models_to_load:
-            m_cfg = cfg[model]
-            if not m_cfg:
-                raise ValueError(f"❌ Missing configuration for model '{model}' in backend '{backend}'")
-
-            model_name = m_cfg["model"]
-            num_ctx = m_cfg["num_ctx"]
-            num_predict = m_cfg["num_predict"]
-
-            if not all([model_name, num_ctx, num_predict]):
-                raise ValueError(f"❌ Missing keys for '{model}' in backend '{backend}'")
-            
-            print(f"🧠 [ORCHESTRATOR] MODEL_LOADING name={model_name}")
-            
-            loaded_models.append(load_ollama(model_name, num_ctx, num_predict, temperature))
-        llm, slm = loaded_models
-
-    elif backend in {Backend.HF_LOCAL, Backend.HF_REMOTE}:
+    if backend == Backend.HF_REMOTE:
         _patch_hf_tool_call_parser()
         cfg = MODELS.get(Backend.HF)
         
@@ -515,10 +471,7 @@ def load_models(config):
             
             print(f"🧠 [ORCHESTRATOR] MODEL_LOADING name={model_name}")
 
-            if backend == Backend.HF_REMOTE:
-                loaded_models.append(load_hf_remote(model_name, task, max_new_tokens, temperature))
-            elif backend == Backend.HF_LOCAL:
-                loaded_models.append(load_hf_local(model_name, task, max_new_tokens, temperature))
+            loaded_models.append(load_hf_remote(model_name, task, max_new_tokens, temperature))
 
         llm, slm = loaded_models
 
@@ -553,6 +506,61 @@ def load_models(config):
             )
 
         llm, slm = loaded_models
+
+    elif backend == Backend.HYBRID:
+        _patch_hf_tool_call_parser()
+        _patch_openai_tool_call_parser()
+
+        hybrid_cfg = MODELS.get(Backend.HYBRID) or {}
+        llm_cfg = hybrid_cfg.get("llm")
+        slm_cfg = hybrid_cfg.get("slm")
+
+        if not llm_cfg:
+            raise ValueError("❌ Missing configuration for model 'llm' in backend 'hybrid'")
+        if not slm_cfg:
+            raise ValueError("❌ Missing configuration for model 'slm' in backend 'hybrid'")
+
+        llm_model_name = llm_cfg["model"]
+        llm_max_new_tokens = llm_cfg["max_new_tokens"]
+        llm_task = llm_cfg["task"]
+        if not all([llm_model_name, llm_max_new_tokens, llm_task]):
+            raise ValueError("❌ Missing keys for 'llm' in backend 'hybrid'")
+
+        print(
+            f"🧠 [ORCHESTRATOR] MODEL_LOADING role=llm "
+            f"provider=huggingface_remote name={llm_model_name}"
+        )
+        llm = load_hf_remote(
+            llm_model_name,
+            llm_task,
+            llm_max_new_tokens,
+            temperature,
+        )
+
+        slm_model_name = slm_cfg["model"]
+        slm_base_url = slm_cfg["base_url"]
+        slm_max_tokens = slm_cfg["max_tokens"]
+        slm_api_key = slm_cfg.get("api_key", "EMPTY")
+        slm_timeout_s = slm_cfg.get("timeout_s", 600)
+
+        if not all([slm_model_name, slm_base_url, slm_max_tokens]):
+            raise ValueError("❌ Missing keys for 'slm' in backend 'hybrid'")
+
+        print(
+            f"🧠 [ORCHESTRATOR] MODEL_LOADING role=slm "
+            f"provider=vllm name={slm_model_name}"
+        )
+        slm = load_vllm(
+            slm_model_name,
+            slm_base_url,
+            slm_max_tokens,
+            temperature,
+            api_key=slm_api_key,
+            timeout_s=slm_timeout_s,
+        )
+
+        print(f"🧠 [ORCHESTRATOR] MODELS_LOADED backend={backend}")
+        return llm, slm
 
     else:
         raise ValueError(f"❌ Unknown model backend: {backend}")

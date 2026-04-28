@@ -18,13 +18,14 @@ from tools import (
 )
 from utils import (
     build_local_item_id_maps,
+    classify_ranked_items_policy_errors,
     classify_ranked_items_validation_errors,
     format_duration,
     extract_partial_lists_from_text,
     extract_ranked_items_from_text,
     extract_items_for_sampled_users,
     map_item_ids,
-    validate_ranked_items,
+    validate_ranked_items_allow_missing,
 )
 
 try:
@@ -63,7 +64,9 @@ ENABLE_SPECIALIST_VALIDATION_RETRIES = False
 ENABLE_ORCHESTRATOR_RESPONSE_RETRIES = False
 ENABLE_USER_RETRIES = False
 ENABLE_INPUT_FALLBACK = False
+ORCHESTRATOR_MAX_REQUEST_RETRIES = 7
 TRANSIENT_RETRY_BACKOFF_BASE_S = 5
+TRANSIENT_RETRY_BACKOFF_CAP_S = 60
 DEFAULT_PROMPTS_FILE = "prompts_v3.yaml"
 OUTPUT_VARIANTS = ("diversity", "accuracy")
 MERGE_TOOL_NAME = "merger"
@@ -101,26 +104,11 @@ def _build_model_config_slug(config: dict) -> str:
     models_cfg = config.get("models") or {}
     backend = str(models_cfg.get("backend", "unknown")).strip()
     backend_slug = {
-        "ollama": "oll",
-        "huggingface_local": "hfl",
         "huggingface_remote": "hfr",
         "vllm": "vllm",
     }.get(backend, _slugify_filename_component(backend, max_len=12))
 
-    if backend == "ollama":
-        backend_cfg = models_cfg.get("ollama") or {}
-        llm_cfg = backend_cfg.get("llm") or {}
-        slm_cfg = backend_cfg.get("slm") or {}
-
-        def _ollama_model_slug(role: str, model_cfg: dict) -> str:
-            family_slug = _build_model_family_slug(model_cfg.get("model", "na"))
-            num_ctx = model_cfg.get("num_ctx", "na")
-            num_predict = model_cfg.get("num_predict", "na")
-            return f"{role}-{family_slug}-ctx{num_ctx}-out{num_predict}"
-
-        return f"{backend_slug}_{_ollama_model_slug('llm', llm_cfg)}_{_ollama_model_slug('slm', slm_cfg)}"
-
-    if backend in {"huggingface_local", "huggingface_remote"}:
+    if backend == "huggingface_remote":
         backend_cfg = models_cfg.get("huggingface") or {}
         llm_cfg = backend_cfg.get("llm") or {}
         slm_cfg = backend_cfg.get("slm") or {}
@@ -143,6 +131,27 @@ def _build_model_config_slug(config: dict) -> str:
             return f"{role}-{family_slug}-out{max_tokens}"
 
         return f"{backend_slug}_{_vllm_model_slug('llm', llm_cfg)}_{_vllm_model_slug('slm', slm_cfg)}"
+
+    if backend == "hybrid":
+        hybrid_cfg = models_cfg.get("hybrid") or {}
+        llm_cfg = hybrid_cfg.get("llm") or {}
+        slm_cfg = hybrid_cfg.get("slm") or {}
+
+        def _hf_model_slug(role: str, model_cfg: dict) -> str:
+            family_slug = _build_model_family_slug(model_cfg.get("model", "na"))
+            max_new_tokens = model_cfg.get("max_new_tokens", "na")
+            return f"{role}-{family_slug}-out{max_new_tokens}"
+
+        def _vllm_model_slug(role: str, model_cfg: dict) -> str:
+            family_slug = _build_model_family_slug(model_cfg.get("model", "na"))
+            max_tokens = model_cfg.get("max_tokens", "na")
+            return f"{role}-{family_slug}-out{max_tokens}"
+
+        return (
+            f"hyb_"
+            f"{_hf_model_slug('llm', llm_cfg)}_"
+            f"{_vllm_model_slug('slm', slm_cfg)}"
+        )
 
     return backend_slug
 
@@ -364,6 +373,63 @@ def _normalize_tool_item_list(items) -> list[str] | None:
             return None
         normalized_items.append(normalized_item)
     return normalized_items
+
+
+def _extract_and_validate_variant_outputs(
+    text: str,
+    *,
+    expected_items: list[str],
+    expected_len: int,
+) -> tuple[dict | None, dict[str, list[str]], dict[str, bool]]:
+    """Parse a dual-output payload and validate each variant with missing items allowed."""
+    payload = extract_partial_lists_from_text(text)
+    ranked_items_by_variant = {variant: [] for variant in OUTPUT_VARIANTS}
+    valid_by_variant = {variant: False for variant in OUTPUT_VARIANTS}
+
+    if payload is None:
+        return None, ranked_items_by_variant, valid_by_variant
+
+    for variant in OUTPUT_VARIANTS:
+        output_key = FINAL_OUTPUT_KEY_BY_VARIANT[variant]
+        candidate_ranked_items = payload.get(output_key, []) if isinstance(payload.get(output_key), list) else []
+        valid_by_variant[variant], _ = validate_ranked_items_allow_missing(
+            expected_items,
+            candidate_ranked_items,
+            expected_len,
+            allow_empty=False,
+        )
+        ranked_items_by_variant[variant] = candidate_ranked_items
+
+    return payload, ranked_items_by_variant, valid_by_variant
+
+
+def _build_merger_recovery_inputs(
+    *,
+    recommendation_list: list[str],
+    wrapper_success_outputs: dict[str, list[str]],
+) -> dict:
+    """Build deterministic merger inputs from specialist outputs that actually exist."""
+    heuristic_wrapper_names = set(HEURISTIC_WRAPPER_BY_VARIANT.values())
+    category_partial_lists = {}
+    for wrapper_name in sorted(set(wrapper_success_outputs.keys()) - heuristic_wrapper_names):
+        if wrapper_name not in wrapper_success_outputs:
+            continue
+        category_partial_lists[wrapper_name] = list(wrapper_success_outputs[wrapper_name])
+
+    return {
+        "recommendation_list": list(recommendation_list),
+        "category_partial_lists": category_partial_lists,
+        "diversity_ranked_items": (
+            list(wrapper_success_outputs[HEURISTIC_WRAPPER_BY_VARIANT["diversity"]])
+            if HEURISTIC_WRAPPER_BY_VARIANT["diversity"] in wrapper_success_outputs
+            else None
+        ),
+        "accuracy_ranked_items": (
+            list(wrapper_success_outputs[HEURISTIC_WRAPPER_BY_VARIANT["accuracy"]])
+            if HEURISTIC_WRAPPER_BY_VARIANT["accuracy"] in wrapper_success_outputs
+            else None
+        ),
+    }
 
 
 def _normalize_wrapper_request_args(tool_args) -> dict | None:
@@ -675,18 +741,21 @@ def main():
     5. Creates an orchestrator agent that coordinates the specialists.
     6. Dispatches user items to specialist agents and invokes one deterministic merger tool
        that returns both final output variants.
-    7. Streams and prints the orchestrator's responses for each user, with:
-       - request retries on network/server errors, and
-       - response retries if the final outputs are missing, invalid, or incomplete.
+    7. Streams and prints the orchestrator's responses for each user, with
+       capped transient request retries on endpoint/network/server errors.
     8. Writes per-user ranked items to two TSV files named:
        MALMR_{recommendation_method}_{users_file_stem}_{prompts_file_stem}_{model_slug}_diversity.tsv
        MALMR_{recommendation_method}_{users_file_stem}_{prompts_file_stem}_{model_slug}_accuracy.tsv
     9. Measures and prints execution time per user and overall.
 
     Output validation and fallback:
-    - Each final list must be a permutation of the input list (no missing/new IDs, no duplicates).
+    - Final lists may omit items, but they must not contain duplicate IDs or items outside the input list.
     - The dispatcher -> specialists -> merger contract is mandatory.
-    - After up to 3 failed full-user attempts, the input list is written as a fallback.
+    - Specialist wrappers do not retry request/validation failures; malformed outputs are normalized
+      and then accepted as the specialist output for downstream use.
+    - Full-user retries and orchestrator response retries are currently disabled.
+    - If the merger step is missing or invalid, one deterministic merger recovery is attempted
+      using the wrapper outputs already collected for that user; if that recovery fails, the user is skipped.
 
     Randomness and reproducibility:
 
@@ -845,6 +914,11 @@ def main():
 
     ## Load models once per run and reuse the model clients across users.
     llm, slm = load_models(config=CONFIG)
+    orchestrator_model = llm
+    specialist_model_by_type = {
+        "category": slm,
+        "heuristic": slm,
+    }
 
     prompt_templates = {
         "category": category_agent_prompt_template,
@@ -961,7 +1035,7 @@ def main():
 
                     specialist_agents = create_specialist_agents(
                         agent_specs=agent_specs,
-                        model=slm,
+                        model_by_type=specialist_model_by_type,
                         prompt_templates=prompt_templates,
                         tool_map=tool_map
                     )
@@ -996,12 +1070,13 @@ def main():
                     final_ranked_local_items_by_variant = {variant: [] for variant in OUTPUT_VARIANTS}
                     max_response_retries = 10
                     effective_response_retries = max_response_retries if ENABLE_ORCHESTRATOR_RESPONSE_RETRIES else 1
-                    max_request_retries = 10
+                    max_request_retries = ORCHESTRATOR_MAX_REQUEST_RETRIES
                     base_backoff_s = TRANSIENT_RETRY_BACKOFF_BASE_S
+                    max_backoff_s = TRANSIENT_RETRY_BACKOFF_CAP_S
 
                     for attempt in range(1, effective_response_retries + 1):
                         response_attempts_used = attempt
-                        backoff_s = base_backoff_s
+                        backoff_s = float(base_backoff_s)
                         attempt_wrapper_called_tools = set()
                         attempt_wrapper_success_tools = set()
                         attempt_wrapper_request_args = {}
@@ -1029,10 +1104,16 @@ def main():
                         assistant_response_parts = []
                         merge_tool_ranked_items = {variant: [] for variant in OUTPUT_VARIANTS}
                         merge_output_valid = {variant: False for variant in OUTPUT_VARIANTS}
+                        recovered_merge_ranked_items = {variant: [] for variant in OUTPUT_VARIANTS}
+                        recovered_merge_output_valid = {variant: False for variant in OUTPUT_VARIANTS}
+                        recovered_merge_used = False
+                        recovered_merge_input_wrappers_by_variant = {
+                            variant: set() for variant in OUTPUT_VARIANTS
+                        }
 
                         for request_attempt in range(1, max_request_retries + 1):
                             orchestrator_agent = create_orchestrator_agent(
-                                model=llm,
+                                model=orchestrator_model,
                                 system_prompt=orchestrator_agent_prompt,
                                 tools=orchestrator_tools + agent_wrappers
                             )
@@ -1096,7 +1177,7 @@ def main():
                                                             )
                                                             category_successful_wrappers = {
                                                                 wrapper_name
-                                                                for wrapper_name in attempt_wrapper_success_tools
+                                                                for wrapper_name in attempt_wrapper_success_outputs
                                                                 if wrapper_name not in heuristic_wrapper_names
                                                             }
                                                             omitted_category_wrappers = sorted(
@@ -1135,7 +1216,7 @@ def main():
                                                             attempt_merge_used_wrapper_names_by_variant[variant] = set(
                                                                 attempt_merge_category_partial_list_keys
                                                             )
-                                                            if heuristic_wrapper_name in attempt_wrapper_success_tools:
+                                                            if heuristic_wrapper_name in attempt_wrapper_success_outputs:
                                                                 omission_key = (variant, heuristic_wrapper_name)
                                                                 if omission_key in attempt_logged_omitted_tools:
                                                                     continue
@@ -1240,25 +1321,23 @@ def main():
                                                 attempt_seen_tool_message_keys.add(merge_message_key)
                                                 attempt_merge_execution_keys.add(merge_message_key)
                                                 attempt_merge_executed = True
-                                                merge_output_payload = extract_partial_lists_from_text(content)
+                                                (
+                                                    merge_output_payload,
+                                                    parsed_merge_ranked_items,
+                                                    parsed_merge_output_valid,
+                                                ) = _extract_and_validate_variant_outputs(
+                                                    content,
+                                                    expected_items=local_recommendation_list,
+                                                    expected_len=output_items,
+                                                )
                                                 if merge_output_payload is None:
                                                     print(
                                                         f"⚠️ [ORCHESTRATOR] MERGER_OUTPUT_INVALID user={user} "
                                                         f"message=\"{_sanitize_log_value(content, max_len=300)}\""
                                                     )
                                                 for variant in OUTPUT_VARIANTS:
-                                                    output_key = FINAL_OUTPUT_KEY_BY_VARIANT[variant]
-                                                    candidate_ranked_items = (
-                                                        merge_output_payload.get(output_key, [])
-                                                        if merge_output_payload is not None
-                                                        else []
-                                                    )
-                                                    merge_output_valid[variant], _ = validate_ranked_items(
-                                                        local_recommendation_list,
-                                                        candidate_ranked_items,
-                                                        output_items,
-                                                    )
-                                                    merge_tool_ranked_items[variant] = candidate_ranked_items
+                                                    merge_output_valid[variant] = parsed_merge_output_valid[variant]
+                                                    merge_tool_ranked_items[variant] = parsed_merge_ranked_items[variant]
 
                                             message.pretty_print()
                                             print()
@@ -1289,12 +1368,13 @@ def main():
                                         f"error={type(e).__name__} message=\"{_sanitize_log_value(e, max_len=300)}\""
                                     )
                                     raise
+                                retry_backoff_s = min(backoff_s, max_backoff_s)
                                 print(
                                     f"⚠️ [ORCHESTRATOR] ORCH_REQUEST_RETRY user={user} attempt={request_attempt}/{max_request_retries} "
-                                    f"error={type(e).__name__} retry_in_s={backoff_s}"
+                                    f"error={type(e).__name__} retry_in_s={retry_backoff_s:.2f}"
                                 )
-                                time.sleep(backoff_s)
-                                backoff_s *= 2
+                                time.sleep(retry_backoff_s)
+                                backoff_s = min(backoff_s * 2, float(max_backoff_s))
 
                         invalid_reasons = []
                         orchestrator_labels = []
@@ -1396,107 +1476,48 @@ def main():
                             orchestrator_labels.append("wrapper_duplicate_success")
 
                         invalid_wrapper_outputs = {}
-                        if attempt_dispatcher_output_valid:
-                            for wrapper_name in sorted(attempt_wrapper_success_tools & attempt_dispatcher_required_wrappers):
-                                dispatcher_key = _wrapper_name_to_dispatcher_key(wrapper_name)
-                                expected_items = attempt_dispatcher_output.get(dispatcher_key, []) if dispatcher_key else []
-                                actual_ranked_items = attempt_wrapper_success_outputs.get(wrapper_name, [])
-                                wrapper_output_valid, _ = validate_ranked_items(
-                                    expected_items,
-                                    actual_ranked_items,
-                                    len(expected_items),
-                                )
-                                if wrapper_output_valid:
-                                    continue
-                                validation_labels = classify_ranked_items_validation_errors(
-                                    expected_items,
-                                    actual_ranked_items,
-                                    len(expected_items),
-                                ) or ["invalid_output"]
-                                invalid_wrapper_outputs[wrapper_name] = validation_labels
-                                invalid_reasons.append(
-                                    f"{wrapper_name} returned an imperfect ranked_items output: "
-                                    + ", ".join(validation_labels)
-                                )
-                                orchestrator_labels.append("wrapper_output_invalid")
 
-                        category_successful_wrappers = {
-                            wrapper_name
-                            for wrapper_name in attempt_wrapper_success_tools
-                            if wrapper_name not in heuristic_wrapper_names
+                        merge_missing_input_wrappers = []
+                        merge_unexpected_input_wrappers = []
+                        merge_actual_inputs_by_wrapper = {
+                            wrapper_name: ranked_items
+                            for wrapper_name, ranked_items in attempt_wrapper_success_outputs.items()
                         }
-                        merge_unexpected_category_partial_list_wrappers = []
-                        merge_omitted_category_wrappers = []
-                        merge_invalid_heuristic_inputs = []
-                        merge_unexpected_heuristic_inputs = []
-                        merge_actual_inputs_by_wrapper = {}
                         merge_provided_inputs_by_wrapper = {}
                         merge_exact_swap_pairs = set()
                         merge_wrong_input_wrappers = set()
 
                         if attempt_merge_category_partial_lists is not None:
-                            merge_keys = set(attempt_merge_category_partial_list_keys)
-                            merge_unexpected_category_partial_list_wrappers = sorted(
-                                merge_keys - category_successful_wrappers
-                            )
-                            merge_omitted_category_wrappers = sorted(
-                                category_successful_wrappers - merge_keys
-                            )
-
-                            if merge_unexpected_category_partial_list_wrappers:
-                                invalid_reasons.append(
-                                    "merger category_partial_lists contained unexpected wrappers: "
-                                    + ", ".join(merge_unexpected_category_partial_list_wrappers)
-                                )
-                                orchestrator_labels.append("merger_category_partial_lists_unexpected_wrapper")
-                            if merge_omitted_category_wrappers:
-                                invalid_reasons.append(
-                                    "merger category_partial_lists omitted successful category wrapper outputs: "
-                                    + ", ".join(merge_omitted_category_wrappers)
-                                )
-                                orchestrator_labels.append("merger_category_partial_lists_omitted_wrapper")
-
-                            for wrapper_name in sorted(category_successful_wrappers & merge_keys):
-                                actual_ranked_items = attempt_wrapper_success_outputs.get(wrapper_name)
-                                merge_ranked_items = attempt_merge_category_partial_lists.get(wrapper_name)
-                                if actual_ranked_items is None:
-                                    invalid_reasons.append(
-                                        f"missing recorded successful output for {wrapper_name}"
-                                    )
-                                    continue
-                                merge_actual_inputs_by_wrapper[wrapper_name] = actual_ranked_items
+                            for wrapper_name, merge_ranked_items in attempt_merge_category_partial_lists.items():
                                 merge_provided_inputs_by_wrapper[wrapper_name] = merge_ranked_items
 
                         for variant in OUTPUT_VARIANTS:
                             heuristic_wrapper_name = HEURISTIC_WRAPPER_BY_VARIANT[variant]
-                            actual_heuristic_ranked_items = attempt_wrapper_success_outputs.get(heuristic_wrapper_name)
                             merge_heuristic_ranked_items = attempt_merge_heuristic_ranked_items[variant]
-
-                            if merge_heuristic_ranked_items is None:
-                                merge_invalid_heuristic_inputs.append(variant)
-                                invalid_reasons.append(
-                                    f"merger call had invalid {FINAL_OUTPUT_KEY_BY_VARIANT[variant]} payload"
-                                )
-                                orchestrator_labels.append(f"merger_{variant}_input_invalid")
-                                continue
-
-                            if (
-                                heuristic_wrapper_name not in attempt_wrapper_success_tools
-                                and merge_heuristic_ranked_items
-                            ):
-                                merge_unexpected_heuristic_inputs.append(variant)
-                                invalid_reasons.append(
-                                    f"merger {FINAL_OUTPUT_KEY_BY_VARIANT[variant]} was provided even though {heuristic_wrapper_name} had no successful output"
-                                )
-                                orchestrator_labels.append(f"merger_{variant}_unexpected_input")
-                                continue
-
-                            if (
-                                heuristic_wrapper_name in attempt_wrapper_success_tools
-                                and actual_heuristic_ranked_items is not None
-                            ):
-                                merge_actual_inputs_by_wrapper[heuristic_wrapper_name] = actual_heuristic_ranked_items
+                            if merge_heuristic_ranked_items is not None:
                                 merge_provided_inputs_by_wrapper[heuristic_wrapper_name] = merge_heuristic_ranked_items
+
+                        merge_actual_wrapper_names = set(merge_actual_inputs_by_wrapper.keys())
+                        merge_provided_wrapper_names = set(merge_provided_inputs_by_wrapper.keys())
+                        merge_unexpected_input_wrappers = sorted(
+                            merge_provided_wrapper_names - merge_actual_wrapper_names
+                        )
+                        merge_missing_input_wrappers = sorted(
+                            merge_actual_wrapper_names - merge_provided_wrapper_names
+                        )
+
+                        if merge_unexpected_input_wrappers:
+                            invalid_reasons.append(
+                                "merger inputs contained unexpected specialist outputs: "
+                                + ", ".join(merge_unexpected_input_wrappers)
+                            )
+                            orchestrator_labels.append("merger_input_unexpected_wrapper")
+                        if merge_missing_input_wrappers:
+                            invalid_reasons.append(
+                                "merger inputs omitted specialist outputs: "
+                                + ", ".join(merge_missing_input_wrappers)
+                            )
+                            orchestrator_labels.append("merger_input_omitted_wrapper")
 
                         mismatched_merge_wrappers = [
                             wrapper_name
@@ -1536,27 +1557,30 @@ def main():
 
                         merge_execution_count = len(attempt_merge_execution_keys)
                         merge_contract_ready = (
-                            merge_execution_count == 1
-                            and attempt_merge_category_partial_lists is not None
-                            and attempt_merge_recommendation_list == local_recommendation_list
+                            merge_execution_count > 0
+                            and not merge_missing_input_wrappers
+                            and not merge_unexpected_input_wrappers
+                            and not merge_exact_swap_pairs
+                            and not merge_wrong_input_wrappers
                         )
 
                         if merge_execution_count == 0:
                             invalid_reasons.append(f"{MERGE_TOOL_NAME} did not execute")
                             orchestrator_labels.append(f"{MERGE_TOOL_NAME}_not_called")
-                        elif merge_execution_count != 1:
-                            invalid_reasons.append(
-                                f"{MERGE_TOOL_NAME} executed {merge_execution_count} times"
-                            )
-                            orchestrator_labels.append(f"{MERGE_TOOL_NAME}_called_multiple_times")
-                        elif attempt_merge_category_partial_lists is None:
-                            invalid_reasons.append(f"{MERGE_TOOL_NAME} call had invalid category_partial_lists payload")
-                            orchestrator_labels.append(f"{MERGE_TOOL_NAME}_category_partial_lists_invalid")
-                        elif attempt_merge_recommendation_list != local_recommendation_list:
-                            invalid_reasons.append(
-                                f"{MERGE_TOOL_NAME} did not receive the original recommendation_list"
-                            )
-                            orchestrator_labels.append(f"{MERGE_TOOL_NAME}_wrong_recommendation_list")
+                        else:
+                            if merge_execution_count != 1:
+                                invalid_reasons.append(
+                                    f"{MERGE_TOOL_NAME} executed {merge_execution_count} times"
+                                )
+                                orchestrator_labels.append(f"{MERGE_TOOL_NAME}_called_multiple_times")
+                            if attempt_merge_category_partial_lists is None:
+                                invalid_reasons.append(f"{MERGE_TOOL_NAME} call had invalid category_partial_lists payload")
+                                orchestrator_labels.append(f"{MERGE_TOOL_NAME}_category_partial_lists_invalid")
+                            if attempt_merge_recommendation_list != local_recommendation_list:
+                                invalid_reasons.append(
+                                    f"{MERGE_TOOL_NAME} did not receive the original recommendation_list"
+                                )
+                                orchestrator_labels.append(f"{MERGE_TOOL_NAME}_wrong_recommendation_list")
 
                         for variant in OUTPUT_VARIANTS:
                             if merge_contract_ready and (not merge_tool_ranked_items[variant] or not merge_output_valid[variant]):
@@ -1608,10 +1632,11 @@ def main():
                                         assistant_invalid_reasons_by_variant[variant] = ["missing_output_key"]
                                         continue
                                     assistant_ranked_items_by_variant[variant] = assistant_output_payload.get(output_key) or []
-                                    assistant_valid_by_variant[variant], assistant_invalid_reasons_by_variant[variant] = validate_ranked_items(
+                                    assistant_valid_by_variant[variant], assistant_invalid_reasons_by_variant[variant] = validate_ranked_items_allow_missing(
                                         local_recommendation_list,
                                         assistant_ranked_items_by_variant[variant],
                                         output_items,
+                                        allow_empty=False,
                                     )
                                     if not assistant_valid_by_variant[variant]:
                                         orchestrator_labels.append(f"assistant_{variant}_output_invalid")
@@ -1655,20 +1680,20 @@ def main():
                                 labels=validation_labels,
                             )
 
-                        for wrapper_name in merge_unexpected_category_partial_list_wrappers:
+                        for wrapper_name in merge_unexpected_input_wrappers:
                             record_error_count(
                                 user=user,
                                 entity_name=MERGE_TOOL_NAME,
                                 error_family="contract",
-                                error_label="unexpected_in_partial_lists",
+                                error_label="unexpected_input",
                                 related_entity=wrapper_name,
                             )
-                        for wrapper_name in merge_omitted_category_wrappers:
+                        for wrapper_name in merge_missing_input_wrappers:
                             record_error_count(
                                 user=user,
                                 entity_name=MERGE_TOOL_NAME,
                                 error_family="contract",
-                                error_label="omitted_from_partial_lists",
+                                error_label="omitted_input",
                                 related_entity=wrapper_name,
                             )
                         for wrapper_a, wrapper_b in sorted(merge_exact_swap_pairs):
@@ -1690,29 +1715,13 @@ def main():
 
                         if merge_execution_count == 0:
                             record_error_count(user=user, entity_name=MERGE_TOOL_NAME, error_family="contract", error_label="not_called")
-                        elif merge_execution_count != 1:
-                            record_error_count(user=user, entity_name=MERGE_TOOL_NAME, error_family="contract", error_label="called_multiple_times")
-                        elif attempt_merge_category_partial_lists is None:
-                            record_error_count(user=user, entity_name=MERGE_TOOL_NAME, error_family="contract", error_label="category_partial_lists_invalid")
-                        elif attempt_merge_recommendation_list != local_recommendation_list:
-                            record_error_count(user=user, entity_name=MERGE_TOOL_NAME, error_family="contract", error_label="wrong_recommendation_list")
-
-                        for variant in merge_invalid_heuristic_inputs:
-                            record_error_count(
-                                user=user,
-                                entity_name=MERGE_TOOL_NAME,
-                                error_family="contract",
-                                error_label=f"{variant}_input_invalid",
-                                related_entity=HEURISTIC_WRAPPER_BY_VARIANT[variant],
-                            )
-                        for variant in merge_unexpected_heuristic_inputs:
-                            record_error_count(
-                                user=user,
-                                entity_name=MERGE_TOOL_NAME,
-                                error_family="contract",
-                                error_label="unexpected_input",
-                                related_entity=HEURISTIC_WRAPPER_BY_VARIANT[variant],
-                            )
+                        else:
+                            if merge_execution_count != 1:
+                                record_error_count(user=user, entity_name=MERGE_TOOL_NAME, error_family="contract", error_label="called_multiple_times")
+                            if attempt_merge_category_partial_lists is None:
+                                record_error_count(user=user, entity_name=MERGE_TOOL_NAME, error_family="contract", error_label="category_partial_lists_invalid")
+                            if attempt_merge_recommendation_list != local_recommendation_list:
+                                record_error_count(user=user, entity_name=MERGE_TOOL_NAME, error_family="contract", error_label="wrong_recommendation_list")
 
                         for variant in OUTPUT_VARIANTS:
                             if merge_contract_ready and (not merge_tool_ranked_items[variant] or not merge_output_valid[variant]):
@@ -1720,10 +1729,12 @@ def main():
                                     user=user,
                                     entity_name=MERGE_TOOL_NAME,
                                     error_family="response",
-                                    labels=classify_ranked_items_validation_errors(
+                                    labels=classify_ranked_items_policy_errors(
                                         local_recommendation_list,
                                         merge_tool_ranked_items[variant],
                                         output_items,
+                                        allow_missing=True,
+                                        allow_empty=False,
                                     ) or ["invalid_output"],
                                     related_entity=variant,
                                 )
@@ -1761,10 +1772,12 @@ def main():
                                         user=user,
                                         entity_name="orchestrator",
                                         error_family="response",
-                                        labels=classify_ranked_items_validation_errors(
+                                        labels=classify_ranked_items_policy_errors(
                                             local_recommendation_list,
                                             assistant_ranked_items_by_variant[variant],
                                             output_items,
+                                            allow_missing=True,
+                                            allow_empty=False,
                                         ) or ["invalid_output"],
                                         related_entity=variant,
                                     )
@@ -1776,6 +1789,90 @@ def main():
                                 error_label="merge_mismatch",
                                 related_entity=variant,
                             )
+
+                        merger_retry_reasons = []
+                        if merge_execution_count == 0:
+                            merger_retry_reasons.append("not_called")
+                        if merge_unexpected_input_wrappers:
+                            merger_retry_reasons.append("unexpected_input")
+                        if merge_missing_input_wrappers:
+                            merger_retry_reasons.append("missing_input")
+                        if merge_exact_swap_pairs:
+                            merger_retry_reasons.append("lists_swapped")
+                        if merge_wrong_input_wrappers:
+                            merger_retry_reasons.append("wrong_list")
+
+                        if merger_retry_reasons:
+                            merger_recovery_inputs = _build_merger_recovery_inputs(
+                                recommendation_list=local_recommendation_list,
+                                wrapper_success_outputs=attempt_wrapper_success_outputs,
+                            )
+                            recovered_merge_input_wrappers_by_variant = {}
+                            recovery_category_wrappers = set(merger_recovery_inputs["category_partial_lists"].keys())
+                            for variant in OUTPUT_VARIANTS:
+                                recovered_merge_input_wrappers_by_variant[variant] = set(recovery_category_wrappers)
+                                heuristic_wrapper_name = HEURISTIC_WRAPPER_BY_VARIANT[variant]
+                                if merger_recovery_inputs[FINAL_OUTPUT_KEY_BY_VARIANT[variant]] is not None:
+                                    recovered_merge_input_wrappers_by_variant[variant].add(heuristic_wrapper_name)
+
+                            print(
+                                f"⚠️ [ORCHESTRATOR] DETERMINISTIC_RETRY_START user={user} "
+                                f"target={MERGE_TOOL_NAME} "
+                                f"reasons=\"{', '.join(merger_retry_reasons)}\""
+                            )
+                            try:
+                                recovered_merge_text = merger.invoke(merger_recovery_inputs)
+                                (
+                                    recovered_merge_payload,
+                                    candidate_recovered_merge_ranked_items,
+                                    candidate_recovered_merge_output_valid,
+                                ) = _extract_and_validate_variant_outputs(
+                                    recovered_merge_text,
+                                    expected_items=local_recommendation_list,
+                                    expected_len=output_items,
+                                )
+                                if recovered_merge_payload is None:
+                                    print(
+                                        f"⚠️ [ORCHESTRATOR] DETERMINISTIC_RETRY_INVALID_OUTPUT user={user} "
+                                        "reason=\"payload missing or invalid\""
+                                    )
+                                else:
+                                    invalid_recovered_variants = [
+                                        variant
+                                        for variant in OUTPUT_VARIANTS
+                                        if not candidate_recovered_merge_output_valid[variant]
+                                    ]
+                                    if invalid_recovered_variants:
+                                        print(
+                                            f"⚠️ [ORCHESTRATOR] DETERMINISTIC_RETRY_INVALID_OUTPUT user={user} "
+                                            f"reason=\"invalid variants: {', '.join(invalid_recovered_variants)}\""
+                                        )
+                                    else:
+                                        recovered_merge_ranked_items = {
+                                            variant: candidate_recovered_merge_ranked_items[variant]
+                                            for variant in OUTPUT_VARIANTS
+                                        }
+                                        recovered_merge_output_valid = {
+                                            variant: candidate_recovered_merge_output_valid[variant]
+                                            for variant in OUTPUT_VARIANTS
+                                        }
+                                        recovered_merge_used = True
+                                        print(
+                                            f"🧠 [ORCHESTRATOR] DETERMINISTIC_RETRY_SUCCESS user={user} "
+                                            f"target={MERGE_TOOL_NAME}"
+                                        )
+                            except Exception as e:
+                                print(
+                                    f"⚠️ [ORCHESTRATOR] DETERMINISTIC_RETRY_ERROR user={user} "
+                                    f"target={MERGE_TOOL_NAME} "
+                                    f"error={type(e).__name__} "
+                                    f"message=\"{_sanitize_log_value(e, max_len=300)}\""
+                                )
+                            if not recovered_merge_used:
+                                print(
+                                    f"❌ [ORCHESTRATOR] DETERMINISTIC_RETRY_FAILED user={user} "
+                                    f"target={MERGE_TOOL_NAME}"
+                                )
 
                         final_wrapper_called_tools = set(attempt_wrapper_called_tools)
                         final_wrapper_success_tools = set(attempt_wrapper_success_tools)
@@ -1795,7 +1892,40 @@ def main():
                             and all(assistant_valid_by_variant[variant] for variant in OUTPUT_VARIANTS)
                         )
 
-                        if assistant_all_valid:
+                        if recovered_merge_used:
+                            if orchestrator_labels or invalid_reasons or assistant_invalid_reasons:
+                                assistant_variant_reasons = []
+                                for variant in OUTPUT_VARIANTS:
+                                    if assistant_invalid_reasons_by_variant[variant]:
+                                        assistant_variant_reasons.append(
+                                            f"{variant}: {', '.join(assistant_invalid_reasons_by_variant[variant])}"
+                                        )
+                                print(
+                                    f"⚠️ [ORCHESTRATOR] ORCH_INVALID_OUTPUT user={user} attempt={attempt}/{effective_response_retries} "
+                                    f"reason=\"{_sanitize_log_value('; '.join(invalid_reasons + assistant_invalid_reasons + assistant_variant_reasons), max_len=500)}\" "
+                                    f"labels=\"{', '.join(sorted(set(orchestrator_labels)))}\""
+                                )
+
+                            final_ranked_local_items_by_variant = {
+                                variant: recovered_merge_ranked_items[variant]
+                                for variant in OUTPUT_VARIANTS
+                            }
+                            final_partial_list_keys = {
+                                variant: set(recovered_merge_input_wrappers_by_variant[variant])
+                                for variant in OUTPUT_VARIANTS
+                            }
+                            merge_tools_used_directly.add(MERGE_TOOL_NAME)
+                            output_source = "merger_retry_validated"
+                        elif merger_retry_reasons:
+                            print(
+                                f"⚠️ [ORCHESTRATOR] USER_SKIPPED_MERGER_RETRY_FAILED user={user} "
+                                f"reasons=\"{', '.join(merger_retry_reasons)}\""
+                            )
+                            final_ranked_local_items_by_variant = {
+                                variant: [] for variant in OUTPUT_VARIANTS
+                            }
+                            output_source = "merger_retry_failed_skip_user"
+                        elif assistant_all_valid:
                             final_ranked_local_items_by_variant = {
                                 variant: assistant_ranked_items_by_variant[variant]
                                 for variant in OUTPUT_VARIANTS
@@ -1817,13 +1947,21 @@ def main():
 
                             output_source_parts = []
                             for variant in OUTPUT_VARIANTS:
-                                if assistant_ranked_items_by_variant[variant]:
-                                    final_ranked_local_items_by_variant[variant] = assistant_ranked_items_by_variant[variant]
-                                    output_source_parts.append(f"{variant}=assistant_final_unvalidated")
-                                elif merge_tool_ranked_items[variant]:
+                                assistant_variant_valid = (
+                                    not assistant_tool_call_syntax_leftover
+                                    and assistant_output_payload is not None
+                                    and not assistant_unexpected_output_keys
+                                    and FINAL_OUTPUT_KEY_BY_VARIANT[variant] not in assistant_missing_output_keys
+                                    and variant not in assistant_merge_mismatches
+                                    and assistant_valid_by_variant[variant]
+                                )
+                                if merge_contract_ready and merge_output_valid[variant]:
                                     final_ranked_local_items_by_variant[variant] = merge_tool_ranked_items[variant]
                                     merge_tools_used_directly.add(MERGE_TOOL_NAME)
-                                    output_source_parts.append(f"{variant}=merge_tool_unvalidated")
+                                    output_source_parts.append(f"{variant}=merge_tool_validated")
+                                elif assistant_variant_valid:
+                                    final_ranked_local_items_by_variant[variant] = assistant_ranked_items_by_variant[variant]
+                                    output_source_parts.append(f"{variant}=assistant_final_validated")
                                 else:
                                     final_ranked_local_items_by_variant[variant] = []
                                     output_source_parts.append(f"{variant}=empty_output_after_errors")
@@ -1839,6 +1977,33 @@ def main():
                             print(
                                 f"❌ [ORCHESTRATOR] USER_NO_VALID_OUTPUT user={user} variant={variant} "
                                 f"attempts={effective_response_retries} user_attempt={user_attempt}/{effective_user_attempts}"
+                            )
+                            continue
+
+                        final_output_valid, _ = validate_ranked_items_allow_missing(
+                            local_recommendation_list,
+                            ranked_local_items,
+                            output_items,
+                            allow_empty=False,
+                        )
+                        if not final_output_valid:
+                            final_output_labels = classify_ranked_items_policy_errors(
+                                local_recommendation_list,
+                                ranked_local_items,
+                                output_items,
+                                allow_missing=True,
+                                allow_empty=False,
+                            ) or ["invalid_output"]
+                            print(
+                                f"❌ [ORCHESTRATOR] USER_OUTPUT_INVALID user={user} variant={variant} "
+                                f"labels=\"{', '.join(final_output_labels)}\""
+                            )
+                            record_error_labels(
+                                user=user,
+                                entity_name="orchestrator",
+                                error_family="response",
+                                labels=final_output_labels,
+                                related_entity=variant,
                             )
                             continue
 
@@ -1859,7 +2024,7 @@ def main():
                     _print_user_summary(
                         user=user,
                         recommendation_list=recommendation_list,
-                        output_source=output_source if output_source != "unknown" else "assistant_final_unvalidated",
+                        output_source=output_source if output_source != "unknown" else "no_valid_output",
                         merge_tools_executed_for_output=merge_tools_executed_for_output,
                         merge_tools_used_directly=merge_tools_used_directly,
                         response_attempts_used=response_attempts_used,

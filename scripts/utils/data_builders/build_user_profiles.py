@@ -9,14 +9,13 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from sortedcontainers import SortedDict
 from tqdm import tqdm
-from ollama import chat
 import pandas as pd
 import os
 from huggingface_hub import InferenceClient
 import re
 
 """
-User profile builder with LLM-based preference extraction (Ollama).
+User profile builder with LLM-based preference extraction (HF remote).
 
 Pipeline:
 1) External sort per category to group reviews by user_id.
@@ -100,12 +99,9 @@ USERS_FILES = [
     pathlib.Path("data/processed/users_with_least_popular_interactions_n500.tsv"),
 ]
 
-LLM_BACKEND = "ollama"  # "ollama" or "huggingface".
+LLM_BACKEND = "huggingface_remote"
 
-OLLAMA_MODEL = "qwen3:0.6b"  # Ollama model name for local LLM inference.
-OLLAMA_NUM_CTX = 40960  # Ollama context size.
-
-HF_MODEL_ID = "Qwen/Qwen3-1.7B"  # Hugging Face model id.
+HF_MODEL_ID = "Qwen/Qwen3-1.7B"  # Hugging Face remote model id.
 HF_TOKEN = "HUGGINGFACEHUB_API_TOKEN"  # Env var name for HF API token.
 HF_MAX_TOKENS = 4096 # Max tokens for Hugging Face generation.
 
@@ -190,23 +186,11 @@ def load_existing_profile_user_ids(path: pathlib.Path):
     return users
 
 
-def call_ollama(prompt):
-    """Call Ollama chat and return the raw content string."""
-    response = chat(
-        model=OLLAMA_MODEL,
-        messages=[{"role": "user", "content": prompt}],
-        options={
-            "num_ctx": OLLAMA_NUM_CTX
-        }
-    )
-    return response.message.content.strip()
-
-
 _HF_CLIENT = None
 
 
-def call_huggingface(prompt):
-    """Call Hugging Face via InferenceClient and return the generated text."""
+def call_huggingface_remote(prompt):
+    """Call Hugging Face remote inference and return the generated text."""
     global _HF_CLIENT
     token = os.environ.get(HF_TOKEN)
     if not token:
@@ -260,10 +244,8 @@ def _sanitize_json_text(text):
 
 def call_llm(prompt):
     """Dispatch LLM calls to the configured backend."""
-    if LLM_BACKEND == "ollama":
-        return call_ollama(prompt)
-    if LLM_BACKEND == "huggingface":
-        return call_huggingface(prompt)
+    if LLM_BACKEND == "huggingface_remote":
+        return call_huggingface_remote(prompt)
     raise ValueError(f"Unsupported LLM_BACKEND: {LLM_BACKEND}")
 
 _REVIEW_SEQ = 0
@@ -866,8 +848,8 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="LLM-based User Profile Builder with Global Merge")
     parser.add_argument("--mode", choices=["users", "merge", "all"], default="all")
-    parser.add_argument("--llm-backend", choices=["ollama", "huggingface"], default=LLM_BACKEND,
-                        help="LLM backend to use (default: ollama).")
+    parser.add_argument("--llm-backend", choices=["huggingface_remote"], default=LLM_BACKEND,
+                        help="LLM backend to use (default: huggingface_remote).")
     parser.add_argument("--category-workers", type=int, default=CATEGORY_WORKERS,
                         help="Number of parallel category workers (1-6).")
     parser.add_argument("--use-sampled-users", action="store_true", default=USE_SAMPLED_USERS,
@@ -888,10 +870,7 @@ if __name__ == "__main__":
 
     LLM_BACKEND = args.llm_backend
     log(f"🤖 LLM backend: {LLM_BACKEND}")
-    if LLM_BACKEND == "huggingface":
-        log(f"🧠 LLM model: {HF_MODEL_ID}")
-    else:
-        log(f"🧠 LLM model: {OLLAMA_MODEL}")
+    log(f"🧠 LLM model: {HF_MODEL_ID}")
     CATEGORY_WORKERS = max(1, min(6, int(args.category_workers)))
     USE_SAMPLED_USERS = bool(args.use_sampled_users)
     EXTRA_USERS_PER_CATEGORY = max(0, int(args.extra_users_per_category))

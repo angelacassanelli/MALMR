@@ -12,19 +12,21 @@ data:
   user_profiles_path: "data/processed/user_profiles_enriched.jsonl"
 
 models:
-  backend: "vllm"  # ollama | huggingface_remote | huggingface_local | vllm
+  backend: "hybrid"  # hybrid | huggingface_remote | vllm
   temperature: 0
 
-  ollama:
+  hybrid:
     llm:
-      model: "qwen3:8b"
-      num_ctx: 40960 # max: 40960
-      num_predict: 4096
+      model: "Qwen/Qwen3-30B-A3B-Instruct-2507"
+      max_new_tokens: 4096
+      task: "text-generation"
 
     slm:
-      model: "qwen3:4b" 
-      num_ctx: 262144 # max: 262144
-      num_predict: 40960
+      model: "Qwen/Qwen3-14B"
+      base_url: "http://10.74.1.7:8080/v1"
+      api_key: "EMPTY"
+      max_tokens: 2048
+      timeout_s: 300
 
   huggingface:
     llm:

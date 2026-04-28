@@ -245,11 +245,12 @@ def _build_merger_partial_lists(
     category_partial_lists: dict[str, list[str]],
     *,
     heuristic_wrapper_name: str,
-    heuristic_ranked_items: list[str],
+    heuristic_ranked_items: list[str] | None,
 ) -> dict[str, list[str]]:
     """Build the synthetic partial_lists view consumed by the deterministic merge logic."""
     partial_lists = dict(category_partial_lists)
-    partial_lists[heuristic_wrapper_name] = list(heuristic_ranked_items)
+    if heuristic_ranked_items is not None:
+        partial_lists[heuristic_wrapper_name] = list(heuristic_ranked_items)
     return partial_lists
 
 
@@ -257,8 +258,8 @@ def _build_merger_partial_lists(
 def merger(
     recommendation_list: list[str],
     category_partial_lists: dict[str, list[str]],
-    diversity_ranked_items: list[str],
-    accuracy_ranked_items: list[str],
+    diversity_ranked_items: list[str] | None = None,
+    accuracy_ranked_items: list[str] | None = None,
 ) -> str:
     """
     Merge category outputs once and produce both final rankings.
@@ -266,8 +267,8 @@ def merger(
     Inputs:
     - recommendation_list: original input ranking
     - category_partial_lists: successful category-wrapper outputs only
-    - diversity_ranked_items: diversity wrapper ranked_items array
-    - accuracy_ranked_items: accuracy wrapper ranked_items array
+    - diversity_ranked_items: diversity wrapper ranked_items array, when available
+    - accuracy_ranked_items: accuracy wrapper ranked_items array, when available
 
     Formulas:
     - diversity output = input + diversity + avg(category scores)
