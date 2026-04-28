@@ -114,14 +114,38 @@ def _load_json_with_simple_balancing(text: str):
         raise
 
 
+def _normalize_nested_json_strings(value):
+    """Recursively decode nested JSON-looking strings inside tool-call arguments."""
+    if isinstance(value, str):
+        stripped_value = value.strip()
+        if not stripped_value or stripped_value[0] not in "[{":
+            return value
+        try:
+            parsed_value = _load_json_with_simple_balancing(stripped_value)
+        except json.JSONDecodeError:
+            return value
+        return _normalize_nested_json_strings(parsed_value)
+
+    if isinstance(value, list):
+        return [_normalize_nested_json_strings(item) for item in value]
+
+    if isinstance(value, dict):
+        return {
+            key: _normalize_nested_json_strings(item)
+            for key, item in value.items()
+        }
+
+    return value
+
+
 def _normalize_tool_args(arguments):
     """Normalize tool-call arguments to a JSON-serializable object when possible."""
     if isinstance(arguments, str):
         try:
-            return _load_json_with_simple_balancing(arguments)
+            arguments = _load_json_with_simple_balancing(arguments)
         except json.JSONDecodeError:
             return arguments
-    return arguments
+    return _normalize_nested_json_strings(arguments)
 
 
 def _content_to_text(content) -> str:
@@ -275,11 +299,13 @@ def _patch_openai_tool_call_parser() -> None:
             parsed = original_parse_tool_call(
                 raw_tool_call, partial=partial, strict=strict, return_id=return_id
             )
-            if parsed and isinstance(parsed.get("args"), str):
+            if parsed and "args" in parsed:
+                original_args = parsed.get("args")
                 try:
-                    parsed["args"] = _load_json_with_simple_balancing(parsed["args"])
+                    parsed["args"] = _normalize_tool_args(original_args)
                     tool_name = parsed.get("name", "unknown_tool")
-                    print(f"⚠️ [ORCHESTRATOR] TOOL_ARGS_PATCHED tool={tool_name}")
+                    if parsed["args"] != original_args:
+                        print(f"⚠️ [ORCHESTRATOR] TOOL_ARGS_PATCHED tool={tool_name}")
                 except json.JSONDecodeError:
                     pass
             return parsed
@@ -349,12 +375,13 @@ def _patch_hf_tool_call_parser() -> None:
         parsed = original_parse_tool_call(
             raw_tool_call, partial=partial, strict=strict, return_id=return_id
         )
-        if parsed and isinstance(parsed.get("args"), str):
+        if parsed and "args" in parsed:
+            original_args = parsed.get("args")
             try:
-                parsed_args = _load_json_with_simple_balancing(parsed["args"])
-                parsed["args"] = parsed_args
+                parsed["args"] = _normalize_tool_args(original_args)
                 tool_name = parsed.get("name", "unknown_tool")
-                print(f"⚠️ [ORCHESTRATOR] TOOL_ARGS_PATCHED tool={tool_name}")
+                if parsed["args"] != original_args:
+                    print(f"⚠️ [ORCHESTRATOR] TOOL_ARGS_PATCHED tool={tool_name}")
             except json.JSONDecodeError:
                 pass
         return parsed

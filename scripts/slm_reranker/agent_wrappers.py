@@ -73,6 +73,27 @@ def _normalize_specialist_ranked_items(expected_items: list[str], ranked_items: 
 
     return normalized_items
 
+
+def _coerce_tool_item_list(items) -> list[str] | None:
+    """Accept both native lists and JSON-stringified lists for wrapper tool payloads."""
+    if isinstance(items, str):
+        try:
+            items = json.loads(items)
+        except json.JSONDecodeError:
+            return None
+
+    if not isinstance(items, list):
+        return None
+
+    normalized_items = []
+    for item in items:
+        normalized_item = str(item).strip()
+        if not normalized_item:
+            return None
+        normalized_items.append(normalized_item)
+
+    return normalized_items
+
 def create_agent_wrappers(
     specialist_agents: dict,
     validated_output_cache: dict | None = None,
@@ -125,10 +146,7 @@ def create_agent_wrappers(
             def _extract_expected_items(request_payload) -> list[str] | None:
                 """Best-effort extraction of the subset items expected in the specialist output."""
                 if isinstance(request_payload, dict):
-                    items = request_payload.get("items")
-                    if isinstance(items, list):
-                        return [str(item).strip() for item in items if str(item).strip()]
-                    return None
+                    return _coerce_tool_item_list(request_payload.get("items"))
 
                 if isinstance(request_payload, str):
                     try:
@@ -143,11 +161,10 @@ def create_agent_wrappers(
                 """Extract the cacheable user_id/items tuple from a wrapper request payload."""
                 if isinstance(request_payload, dict):
                     user_id_value = request_payload.get("user_id")
-                    items = request_payload.get("items")
-                    if user_id_value is None or not isinstance(items, list):
+                    normalized_items = _coerce_tool_item_list(request_payload.get("items"))
+                    if user_id_value is None or normalized_items is None:
                         return None
                     normalized_user_id = str(user_id_value).strip()
-                    normalized_items = [str(item).strip() for item in items if str(item).strip()]
                     if not normalized_user_id or not normalized_items:
                         return None
                     return normalized_user_id, normalized_items
@@ -199,13 +216,14 @@ def create_agent_wrappers(
             def _tool(
                 request: str | None = None,
                 user_id: str | None = None,
-                items: list[str] | None = None,
+                items: list[str] | str | None = None,
             ) -> str:
                 """Wrapper tool to invoke the specialist agent."""
                 if request is None:
-                    if user_id is None or items is None:
+                    normalized_items = _coerce_tool_item_list(items)
+                    if user_id is None or normalized_items is None:
                         return _error_response("missing_request_payload", f"Error invoking {agent_name}: missing request payload")
-                    request_payload = {"user_id": user_id, "items": items}
+                    request_payload = {"user_id": user_id, "items": normalized_items}
                 else:
                     request_payload = request
 

@@ -363,6 +363,12 @@ def _wrapper_name_to_dispatcher_key(wrapper_name: str) -> str | None:
 
 def _normalize_tool_item_list(items) -> list[str] | None:
     """Normalize a tool payload item list into clean string IDs."""
+    if isinstance(items, str):
+        try:
+            items = json.loads(items)
+        except json.JSONDecodeError:
+            return None
+
     if not isinstance(items, list):
         return None
 
