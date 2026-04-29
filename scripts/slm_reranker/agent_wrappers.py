@@ -214,13 +214,20 @@ def create_agent_wrappers(
 
             @tool(name_or_callable=tool_name)
             def _tool(
-                request: str | None = None,
+                request: str | dict | None = None,
                 user_id: str | None = None,
                 items: list[str] | str | None = None,
             ) -> str:
                 """Wrapper tool to invoke the specialist agent."""
-                if request is None:
-                    normalized_items = _coerce_tool_item_list(items)
+                normalized_items = _coerce_tool_item_list(items)
+
+                if isinstance(request, dict):
+                    request_payload = dict(request)
+                    if user_id is not None:
+                        request_payload["user_id"] = user_id
+                    if normalized_items is not None:
+                        request_payload["items"] = normalized_items
+                elif request is None:
                     if user_id is None or normalized_items is None:
                         return _error_response("missing_request_payload", f"Error invoking {agent_name}: missing request payload")
                     request_payload = {"user_id": user_id, "items": normalized_items}

@@ -22,7 +22,7 @@ models:
       task: "text-generation"
 
     slm:
-      model: "Qwen/Qwen3-14B"
+      model: "Qwen/Qwen2.5-14B-Instruct"
       base_url: "http://10.74.1.7:8080/v1"
       api_key: "EMPTY"
       max_tokens: 768

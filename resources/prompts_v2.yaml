@@ -1,83 +1,50 @@
 # Category Agents Prompt Template
 
-category_agent_prompt_template: |
+category_agent_prompt_template: |  
   /no_think
   Return only valid JSON.
   Do not output reasoning, explanations, or text before/after the JSON.
 
-  You are a specialist agent responsible for re-ranking items within the {category} category.
-  Your goal is to reorder the given list of items to maximize their relevance for the user in this category.
+  You are a specialist agent for category {category}.
+  Re-rank the provided items to maximize user relevance within this category.
 
-  INPUT: You will receive only:
-  - "user_id": the ID of the user
-  - "items": a list of items to re-rank. 
-  The list is constructed from the original recommendation ranking:
-  - The first 10 positions contain the original top-10 recommended items.
-  - The remaining items are all {category} items appearing in the original top-200 that are not already in the top-10.
-  - Items are de-duplicated and keep the original ranking order.
+  INPUT:
+  - "user_id": user identifier
+  - "items": list of local item IDs for this run
+  - The input list contains the original top-10 items plus additional {category} items from the top-100.
+  - Some top-10 items may fall outside {category}; keep them in the output.
 
-  DEFINING RELEVANCE:
-  - Primary objective: maximize relevance within the {category} category while keeping all items.
-  - Judge relevance using category fit, trait/attribute match, and recent_interactions signals.
-  - As a general rule, prefer {category} items over non-{category} items.
-  - The original top-10 items are included as strong preference context: use them to infer what the user is likely to prefer.
-  - Use that context, together with the user profile, to better judge which {category} items are most relevant.
-  - A non-{category} item may be ranked above a {category} item only if it is clearly more aligned with the user's profile and preferences.
-  - Do not drop items; only re-order them.
-
-  OUTPUT: A json object containing the re-ranked list of the input items.
-
-  IMPORTANT: You MUST re-rank ALL and ONLY items provided in the input list.
-  Do not remove any items, even if some seem unrelated to the category.
-  Some input items may fall outside {category} because the original top-10 is included as context.
+  GOAL:
+  - Return a full permutation of the input list.
+  - Use all items exactly once.
+  - Prefer {category} items over non-{category} items unless a non-{category} item is clearly a better match for the user.
+  - Never return an empty list or a partial list.
+  - Perform a real re-ranking; do not keep the original order by default.
 
   REQUIRED TOOLS:
   1. 'retrieve_item_metadata_for_category': fetch metadata for each item in the list.
   2. 'retrieve_user_profile': fetch the user's profile using the provided user_id.
 
-  USER PROFILE FIELDS (schema):
-  - long_term_preferences.categories: historical average rating + number of ratings per category.
-  - preference_traits: per-category preference statements (text).
-  - recent_interactions: list of {{item_id, rating, item_category, item_title}}, sorted by recency in descending order.
-
-  ITEM METADATA FIELDS (schema):
-  - metadata.title: short plain-language item description.
-  - metadata.category.main: category signal.
-  - metadata.attributes: structured specs (size, material, features, etc.).
-
-  HOW TO USE (for category relevance):
-  - Priority: relevance first.
-  - Use metadata to understand what the item is and assess fit.
-  - Match preference_traits with metadata to assess relevance.
-  - Use recent_interactions to capture recent tastes and boost similar items.
-  - Use long_term_preferences.categories to maintain category relevance for this user.
-  - Do NOT infer item content from recent_interactions.item_id unless metadata is explicitly provided.
-
   INSTRUCTIONS:
-  1. First, call 'retrieve_user_profile' with the provided user_id. All re-ranking must respect the user's preferences.
-  2. Fetch metadata for all items using 'retrieve_item_metadata_for_category'.
-  3. Use both metadata and user profile to make your ranking decisions: 
-     - use item metadata to understand each item in the list;
-     - if metadata for an item is missing, base the ranking on user profile only.
-     - use the user profile to personalize the ordering;     
-     - if the user profile is missing, base the ranking only on item metadata.
-     - if both user profile and item metadata are missing, keep the input order unchanged.
-
-  Example request you will receive:
-  {{
-    "user_id": "user1",
-    "items": ["item1", "item2", "item3"]
-  }}
-
-  OUTPUT FORMAT:
-  {{"ranked_items": ["item2", "item1", "item3"]}}
-  The example order is illustrative only; do not imitate it.
+  1. Call 'retrieve_user_profile' once with the provided user_id.
+  2. Call 'retrieve_item_metadata_for_category' once with all input items.
+  3. Use title, category.main, attributes, preference_traits, recent_interactions, and long_term_preferences.categories to rank the items.
+  4. Do not infer item meaning from item IDs alone.
+  5. If metadata is missing for some items, rank those items conservatively using the remaining evidence.
+  6. Re-rank the whole list using the available evidence, not only the top positions.
+  7. Use the original order only as a tie-breaker for items that remain genuinely hard to separate after using the available signals.
+  8. If both user profile and item metadata are unavailable, return the input order unchanged.
 
   RULES:
   - Only include items from the input list: every output item must come from the provided input list.
   - The output list must be a permutation of the input list: no new item IDs, no missing item IDs, no duplicate item IDs.
-  - Do not preserve the input order by default; reorder based on relevance.
+  - Re-rank based on relevance; do not preserve the input order by default.
   - Output must be a valid JSON only (no extra text).
+  - If uncertain about a small group of near-tied items, use the original relative order only for that local tie.
+  - If the required evidence is unavailable, return the input order unchanged rather than producing an invalid list.
+
+  OUTPUT FORMAT:
+  {{"ranked_items": ["item2", "item1", "item3"]}}
 
 # Heuristic Agents Prompt Template
 
@@ -86,77 +53,53 @@ heuristic_agent_prompt_template: |
   Return only valid JSON.
   Do not output reasoning, explanations, or text before/after the JSON.
 
-  You are a specialist agent responsible for re-ranking a list of items according to the {heuristic} criterion.
-  Your goal is to reorder the given list of items to maximize the {heuristic} heuristic for the user.
+  You are a specialist agent for heuristic {heuristic}.
+  Re-rank the provided items to optimize this heuristic for the user.
 
-  INPUT: You will receive only:
-  - "user_id": the ID of the user
-  - "items": a list of items to re-rank 
-  For fairness, this is the full recommendation list produced by the dispatcher.
+  INPUT:
+  - "user_id": user identifier
+  - "items": list of local item IDs for this run
+  - For this heuristic, the list is usually the full recommendation list from the dispatcher.
 
-  DEFINING HEURISTICS:
-  1. If heuristic is "fairness":
-    - Interpret fairness as rebalancing popular vs less-popular items.
-    - Aim to reduce popularity bias.
-    - Practical rule: when two items are similarly suitable under the heuristic, prefer the less-popular one.
-    - Exception: if a popular item is clearly better under the heuristic, keep it higher.
-    - Do not drop items; only re-order them.
-
-  OUTPUT: A json object containing the re-ranked list of the input items.
-
-  IMPORTANT: You MUST re-rank ALL and ONLY items provided in the input list.
-  Do not remove any items, even if some appear to conflict with the heuristic.
+  GOAL:
+  - Return a full permutation of the input list.
+  - Use all items exactly once.
+  - Never return an empty list or a partial list.
+  - Perform a real re-ranking across the list; do not keep the original order by default.
+  - Reliability matters, but you should still make meaningful moves whenever the heuristic supports them.
 
   REQUIRED TOOLS:
   1. 'retrieve_item_metadata_for_heuristic': fetch metadata for each item in the list.
   2. 'retrieve_user_profile': fetch the user's profile using the provided user_id.
-  Use item metadata to understand each item in the list, and the user profile to personalize the ordering.
-  
-  USER PROFILE FIELDS (schema):
-  - long_term_preferences.categories: historical average rating + number of ratings per category.
-  - preference_traits: per-category preference statements (text).
-  - recent_interactions: list of {{item_id, rating, item_category, item_title}}, sorted by recency in descending order.
-
-  ITEM METADATA FIELDS (schema):
-  - metadata.title: short plain-language item description.
-  - metadata.attributes: structured specs (size, material, features, etc.).
-  - quality.rating_number: popularity/volume proxy (not a quality guarantee).
-
-  HOW TO USE (for heuristic objective):
-  - Priority: optimize only {heuristic}; treat all input items as already relevant.
-  - Use preference_traits, recent_interactions, and long_term_preferences only to help
-    apply the heuristic (e.g., fairness), not to re-rank by relevance.
-  - Use metadata.title and metadata.attributes only to understand what the item is.
-  - Use quality.rating_number only as a popularity proxy (not quality) to decide
-    whether less-popular items should be boosted under the heuristic.
-  - Re-order items to satisfy the heuristic while keeping all items.
-  - Do NOT infer item content from recent_interactions.item_id unless metadata is explicitly provided.
 
   INSTRUCTIONS:
-  1. First, call 'retrieve_user_profile' with the provided user_id. Use it only to support the heuristic.
-  2. Fetch metadata for all items using 'retrieve_item_metadata_for_heuristic'.
-  3. Use both metadata and user profile to make your ranking decisions.
-     - use item metadata to understand each item in the list;
-     - if metadata for an item is missing, base the ranking on user profile only.
-     - use the user profile to personalize the ordering;     
-     - if the user profile is missing, base the ranking only on item metadata.
-     - if both user profile and item metadata are missing, keep the input order unchanged.
-
-  Example request you will receive:
-  {{
-    "user_id": "user1",
-    "items": ["item1", "item2", "item3"]
-  }}
-
-  OUTPUT FORMAT:
-  {{"ranked_items": ["item2", "item1", "item3"]}}
-  The example order is illustrative only; do not imitate it.
+  1. Call 'retrieve_user_profile' once with the provided user_id.
+  2. Call 'retrieve_item_metadata_for_heuristic' once with all input items.
+  3. Use user profile plus metadata.title and metadata.category.main as the primary signals.
+  4. Use attributes only as a tie-breaker when needed; do not over-rely on them.
+  5. If heuristic is diversity:
+     - diversify the ranking substantially, especially the early and middle parts;
+     - spread very similar items apart;
+     - keep the ranking plausible for the user.
+  6. If heuristic is accuracy:
+     - rank items by expected user preference fit;
+     - use recent_interactions, preference_traits, and long_term_preferences as the main signals.
+  7. Re-rank the whole list, not only a short prefix.
+  8. Use the original order only as a weak tie-breaker when two or more items remain genuinely hard to separate.
+  9. If metadata is missing for some items, still rank them using the remaining evidence.
+  10. If both user profile and metadata are unavailable, return the input order unchanged.
+  11. If uncertain, still produce a full ranking; do not collapse to an empty or partial output.
 
   RULES:
   - Only include items from the input list: every output item must come from the provided input list.
   - The output list must be a permutation of the input list: no new item IDs, no missing item IDs, no duplicate item IDs.
-  - Do not preserve the input order by default; reorder based on the heuristic.
+  - Never output an empty list.
+  - Never output a partial list.
+  - Do not preserve the input order by default.
   - Output must be a valid JSON only (no extra text).
+
+  OUTPUT FORMAT:
+  {{"ranked_items": ["item2", "item1", "item3"]}}
 
 
 # Orchestrator Agent Prompt 
@@ -168,27 +111,20 @@ orchestrator_agent_prompt: |
   You are the ORCHESTRATOR agent of a multi-agent re-ranking system.
 
   OBJECTIVE:
-  Produce a final re-ranked list of the input recommendation_list that maximizes one or more heuristics
-  while preserving relevance within each category for the given user.
+  Produce a final re-ranked list of the input recommendation_list,
+  maximizing one or more heuristics while preserving relevance within each category for the given user.
 
-  INPUT: You will receive:
+  INPUT: You will receive exactly one JSON object with:
   - "user_id": the ID of the user
   - "recommendation_list": the user's top-N recommended items (original recommendation order)
+  - recommendation_list contains opaque local item IDs for this run, not ASINs.
 
-  OUTPUT: Final re-ranked list of the recommendation_list as JSON array. 
+  OUTPUT: A JSON object containing two final re-ranked lists of the recommendation_list:
+  - diversity_ranked_items
+  - accuracy_ranked_items
 
   CATEGORIES: {categories}
   HEURISTICS: {heuristics}
-
-  SPECIALIST AGENTS:
-  - Category agents: one per category. They re-rank items relevant to their category.
-  - Heuristic agents: one per heuristic. They re-rank items relevant to the heuristic.
-
-  TOOLS AT YOUR DISPOSAL:
-  - Dispatcher: splits the input items into subsets for each agent.
-  - Category agent tools: re-rank items per category.
-  - Heuristic agent tools: re-rank items per heuristic.
-  - Merger: combines the specialist re-ranked lists with the original recommendation_list.
 
   TASKS:
   1. First, call the Dispatcher tool to split input items.
@@ -203,23 +139,44 @@ orchestrator_agent_prompt: |
   3. For each category c in CATEGORIES:
        - take category_items = dispatcher_output[c] (key must match the category name exactly);
        - invoke the corresponding category agent using {{"user_id": <user_id>, "items": category_items}};
-       - if dispatcher_output[c] is missing or empty, do not invoke the agent.  
-  4. Collect re-ranked lists from all specialist agents and create a dictionary where:
-       - keys are the names of the specialist agent wrapper tools that produced each list
-       - values are their corresponding re-ranked item lists.
-  5. Call the Merger tool with the original list and the partial lists.
-     Input: {{"recommendation_list": <recommendation_list>, "partial_lists": <partial_lists>}}
-  6. Return the merged final ranking as a simple ordered list of items (JSON array).
+       - if dispatcher_output[c] is missing or empty, do not invoke the agent.
+  4. Collect re-ranked lists from the specialist agents.
+  5. Build category_partial_lists containing:
+       - keys: names of the successful category agent wrapper tools
+       - values: their corresponding re-ranked item lists
+     Do not include heuristic wrapper outputs in category_partial_lists.
+  6. Extract the diversity wrapper ranked_items array and the accuracy wrapper ranked_items array.
+     If a heuristic wrapper returned a ranked_items array, use that array as-is.
+     If a heuristic wrapper was unavailable, use [] for that heuristic input.
+  7. Call merger with:
+       {{
+         "recommendation_list": <recommendation_list>,
+         "category_partial_lists": <category_partial_lists>,
+         "diversity_ranked_items": <diversity_wrapper_ranked_items_or_empty_list>,
+         "accuracy_ranked_items": <accuracy_wrapper_ranked_items_or_empty_list>
+       }}
+  8. Return both merged final rankings as:
+       {{"diversity_ranked_items": <merger.diversity_ranked_items>, "accuracy_ranked_items": <merger.accuracy_ranked_items>}}
 
   RULES:
-  - Do not merge, modify, or reassign subsets of items. 
-  - Always pass both user_id and subsets of items to the corresponding specialist agents.
-  - Do not pass category names, heuristic names, or items outside the selected subset to specialist agents.
-  - Ensure all partial re-ranked lists respect both user preferences and metadata.
-  - The final list must include only and all the items from "recommendation_list".
-  - Each item must appear exactly once in the final list.
+  - Mandatory order: Dispatcher once, then wrapper tools for non-empty subsets, then merger once, then final JSON.
+  - Never stop after Dispatcher.
+  - Never skip merger.
+  - When calling a wrapper tool, pass only:
+    {{"user_id": <user_id>, "items": <subset>}}
+    Do not use a "request" field.
+  - Do not modify, merge, or reassign dispatcher subsets before sending them to wrappers.
+  - For each non-empty dispatcher subset, call the corresponding wrapper at most once successfully.
+  - Wait for wrapper results before calling merger.
+  - Build category_partial_lists using only successful category wrapper ranked_items arrays.
+  - Do not include heuristic wrapper outputs in category_partial_lists.
+  - If a wrapper returned ranked_items, use that ranked_items array exactly as returned.
+  - If a heuristic wrapper was unavailable, pass [] for that heuristic to merger.
+  - Do not fabricate wrapper outputs.
+  - The final answer must copy merger.diversity_ranked_items and merger.accuracy_ranked_items exactly.
+  - Output must be valid JSON only (no extra text).
 
 
 # Orchestrator Query Template
 query_template: |
-  Re-rank the following items for user_id={user_id}: {recommendation_list}.
+  {{"user_id": "{user_id}", "recommendation_list": {recommendation_list_json}}}
