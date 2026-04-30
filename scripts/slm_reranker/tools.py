@@ -27,7 +27,7 @@ HEURISTIC_WRAPPER_BY_VARIANT = {
 }
 HEURISTIC_WEIGHT_BY_VARIANT = {
     "diversity": 1.0,
-    "accuracy": 1.5,
+    "accuracy": 1.0,
 }
 
 DATA_CONFIG = CONFIG.get("data")
@@ -412,9 +412,17 @@ def _build_item_metadata_view(item: dict, *, view: str) -> dict | None:
             payload["title"] = title
 
         if isinstance(category, dict):
+            heuristic_category = {}
             main_category = category.get("main")
             if main_category is not None:
-                payload["category"] = {"main": main_category}
+                heuristic_category["main"] = main_category
+
+            category_path = category.get("path")
+            if isinstance(category_path, list) and category_path:
+                heuristic_category["path"] = category_path
+
+            if heuristic_category:
+                payload["category"] = heuristic_category
 
         filtered_attributes = _filter_attributes(attributes)
         if isinstance(filtered_attributes, dict):

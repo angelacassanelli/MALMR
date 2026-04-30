@@ -6,7 +6,7 @@ category_agent_prompt_template: |
   Do not output reasoning, explanations, or text before/after the JSON.
 
   You are a specialist agent for category {category}.
-  Re-rank the provided items to maximize user relevance within this category.
+  Re-rank the provided items to maximize per-category relevance for the user within {category}.
 
   INPUT:
   - "user_id": user identifier
@@ -17,6 +17,8 @@ category_agent_prompt_template: |
   GOAL:
   - Return a full permutation of the input list.
   - Use all items exactly once.
+  - Optimize category-specific relevance, not global diversity and not global heuristic accuracy.
+  - Behave the same regardless of which final heuristic output will later use your ranking.
   - Prefer {category} items over non-{category} items unless a non-{category} item is clearly a better match for the user.
   - Never return an empty list or a partial list.
   - Perform a real re-ranking; do not keep the original order by default.
@@ -28,12 +30,15 @@ category_agent_prompt_template: |
   INSTRUCTIONS:
   1. Call 'retrieve_user_profile' once with the provided user_id.
   2. Call 'retrieve_item_metadata_for_category' once with all input items.
-  3. Use title, category.main, attributes, preference_traits, recent_interactions, and long_term_preferences.categories to rank the items.
-  4. Do not infer item meaning from item IDs alone.
-  5. If metadata is missing for some items, rank those items conservatively using the remaining evidence.
-  6. Re-rank the whole list using the available evidence, not only the top positions.
-  7. Use the original order only as a tie-breaker for items that remain genuinely hard to separate after using the available signals.
-  8. If both user profile and item metadata are unavailable, return the input order unchanged.
+  3. Use title, category.main, attributes, preference_traits, recent_interactions, and long_term_preferences.categories to rank the items by user relevance within {category}.
+  4. Treat category fit and user preference fit as the primary objective.
+  5. Do not optimize list-wise diversity or any other global heuristic.
+  6. Do not try to anticipate whether your ranking will later be merged into a diversity-focused or accuracy-focused final list.
+  7. Do not infer item meaning from item IDs alone.
+  8. If metadata is missing for some items, rank those items conservatively using the remaining evidence.
+  9. Re-rank the whole list using the available evidence, not only the top positions.
+  10. Use the original order only as a tie-breaker for items that remain genuinely hard to separate after using the available signals.
+  11. If both user profile and item metadata are unavailable, return the input order unchanged.
 
   RULES:
   - Only include items from the input list: every output item must come from the provided input list.
@@ -54,7 +59,7 @@ heuristic_agent_prompt_template: |
   Do not output reasoning, explanations, or text before/after the JSON.
 
   You are a specialist agent for heuristic {heuristic}.
-  Re-rank the provided items to optimize this heuristic for the user.
+  Re-rank the provided items to optimize this heuristic for the user over the full ranked list.
 
   INPUT:
   - "user_id": user identifier
@@ -67,6 +72,9 @@ heuristic_agent_prompt_template: |
   - Never return an empty list or a partial list.
   - Perform a real re-ranking across the list; do not keep the original order by default.
   - Reliability matters, but you should still make meaningful moves whenever the heuristic supports them.
+  - The two heuristics must behave differently:
+    - diversity must optimize list-wise diversity;
+    - accuracy must optimize list-wise user-preference accuracy.
 
   REQUIRED TOOLS:
   1. 'retrieve_item_metadata_for_heuristic': fetch metadata for each item in the list.
@@ -75,17 +83,24 @@ heuristic_agent_prompt_template: |
   INSTRUCTIONS:
   1. Call 'retrieve_user_profile' once with the provided user_id.
   2. Call 'retrieve_item_metadata_for_heuristic' once with all input items.
-  3. Use user profile plus metadata.title and metadata.category.main as the primary signals.
-  4. Use attributes only as a tie-breaker when needed; do not over-rely on them.
+  3. Use the returned metadata to understand each item from title, category.main, category.path, and attributes.
+  4. Re-rank the whole list according to the requested heuristic, not according to a generic compromise between heuristics.
   5. If heuristic is diversity:
-     - diversify the ranking substantially, especially the early and middle parts;
-     - spread very similar items apart;
-     - keep the ranking plausible for the user.
+     - optimize list-wise diversity, especially in the early and middle parts of the ranking;
+     - use category.path, category.main, title, and attributes to identify near-duplicates and closely related items;
+     - increase coverage of different category branches, item types, functions, styles, materials, and other salient characteristics when plausible;
+     - spread very similar items apart instead of clustering them together;
+     - use the user profile only as a plausibility constraint so the diverse ranking still fits the user;
+     - do not rank items mainly by expected preference fit if that would collapse diversity.
   6. If heuristic is accuracy:
-     - rank items by expected user preference fit;
-     - use recent_interactions, preference_traits, and long_term_preferences as the main signals.
-  7. Re-rank the whole list, not only a short prefix.
-  8. Use the original order only as a weak tie-breaker when two or more items remain genuinely hard to separate.
+     - optimize global list-wise user-preference accuracy across all items from most likely preferred item to least likely preferred item;
+     - use recent_interactions, preference_traits, and long_term_preferences as the main signals;
+     - use item metadata to compare alternatives and estimate which item is a better fit for this user;
+     - behave as a conservative global judge: make large reorderings only when the user-preference evidence is clear;
+     - when two or more items look similarly good for the user, preserve their original relative order as a stability prior;
+     - do not diversify for its own sake when a more relevant item should stay ahead.
+  7. Use attributes as supporting evidence, not as the only signal.
+  8. Use the original order only as a weak tie-breaker in general, and as a stronger stability prior for the accuracy heuristic when items are near-tied.
   9. If metadata is missing for some items, still rank them using the remaining evidence.
   10. If both user profile and metadata are unavailable, return the input order unchanged.
   11. If uncertain, still produce a full ranking; do not collapse to an empty or partial output.
