@@ -25,7 +25,7 @@ models:
       model: "Qwen/Qwen2.5-14B-Instruct"
       base_url: "http://10.74.1.7:8080/v1"
       api_key: "EMPTY"
-      max_tokens: 768
+      max_tokens: 512
       timeout_s: 300
 
   huggingface:
@@ -50,7 +50,7 @@ models:
       model: "Qwen/Qwen3-4B"
       base_url: "http://10.74.1.7:8000/v1"
       api_key: "EMPTY"
-      max_tokens: 768
+      max_tokens: 512
       timeout_s: 300
   
 

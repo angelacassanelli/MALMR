@@ -25,6 +25,7 @@ from utils import (
     extract_ranked_items_from_text,
     extract_items_for_sampled_users,
     map_item_ids,
+    summarize_ranked_items_policy_counts,
     validate_ranked_items_allow_missing,
 )
 
@@ -156,16 +157,59 @@ def _build_model_config_slug(config: dict) -> str:
     return backend_slug
 
 
-def _redirect_run_output_to_log(log_stem: str) -> tuple[Path, object]:
-    """Redirect stdout and stderr to a timestamped log file derived from the run stem."""
-    log_dir = ROOT_DIR / "log"
-    log_dir.mkdir(parents=True, exist_ok=True)
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    log_path = log_dir / f"{log_stem}_{timestamp}.log"
+def _build_final_artifact_paths(
+    run_output_stem: str,
+    *,
+    output_dir: Path,
+    error_dir: Path,
+    log_dir: Path,
+    timestamp: str,
+    collision_suffix: str = "",
+) -> tuple[dict[str, Path], Path, Path]:
+    """Build the finalized timestamped artifact paths for one run."""
+    timestamp_token = f"{timestamp}{collision_suffix}"
+    output_paths = {
+        variant: output_dir / f"{run_output_stem}_{variant}_{timestamp_token}.tsv"
+        for variant in OUTPUT_VARIANTS
+    }
+    error_path = error_dir / f"{run_output_stem}_error_counts_{timestamp_token}.tsv"
+    log_path = log_dir / f"{run_output_stem}_{timestamp_token}.log"
+    return output_paths, error_path, log_path
+
+
+def _select_available_final_artifact_paths(
+    run_output_stem: str,
+    *,
+    output_dir: Path,
+    error_dir: Path,
+    log_dir: Path,
+    timestamp: str,
+) -> tuple[dict[str, Path], Path, Path]:
+    """Reserve a collision-free set of finalized artifact paths sharing one timestamp token."""
+    collision_index = 0
+    while True:
+        collision_suffix = "" if collision_index == 0 else f"_{collision_index}"
+        output_paths, error_path, log_path = _build_final_artifact_paths(
+            run_output_stem,
+            output_dir=output_dir,
+            error_dir=error_dir,
+            log_dir=log_dir,
+            timestamp=timestamp,
+            collision_suffix=collision_suffix,
+        )
+        candidate_paths = [*output_paths.values(), error_path, log_path]
+        if not any(path.exists() for path in candidate_paths):
+            return output_paths, error_path, log_path
+        collision_index += 1
+
+
+def _redirect_run_output_to_log(log_path: Path) -> object:
+    """Redirect stdout and stderr to the given log file path."""
+    log_path.parent.mkdir(parents=True, exist_ok=True)
     log_stream = open(log_path, "a", encoding="utf-8", buffering=1)
     sys.stdout = log_stream
     sys.stderr = log_stream
-    return log_path, log_stream
+    return log_stream
 
 
 def _get_message_role(message) -> str | None:
@@ -527,8 +571,11 @@ def _record_error_count(
     error_family: str,
     error_label: str,
     related_entity: str | None = None,
+    amount: int = 1,
 ) -> None:
     """Increment an aggregated error counter keyed by user/entity/family/label/related_entity."""
+    if amount <= 0:
+        return
     normalized_user = str(user).strip() or "-"
     normalized_entity_name = str(entity_name).strip() or "-"
     normalized_error_family = str(error_family).strip() or "unknown_family"
@@ -543,7 +590,7 @@ def _record_error_count(
             normalized_error_label,
             normalized_related_entity,
         )
-    ] += 1
+    ] += amount
 
 
 def _record_error_labels(
@@ -564,6 +611,28 @@ def _record_error_labels(
             error_family=error_family,
             error_label=label,
             related_entity=related_entity,
+        )
+
+
+def _record_error_count_map(
+    error_counts: dict[tuple[str, str, str, str, str], int],
+    *,
+    user: str,
+    entity_name: str,
+    error_family: str,
+    counts: dict[str, int],
+    related_entity: str | None = None,
+) -> None:
+    """Record a quantitative count map for one user/entity/family."""
+    for label, amount in counts.items():
+        _record_error_count(
+            error_counts,
+            user=user,
+            entity_name=entity_name,
+            error_family=error_family,
+            error_label=label,
+            related_entity=related_entity,
+            amount=amount,
         )
 
 
@@ -837,6 +906,8 @@ def main():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     ERROR_DIR = ROOT_DIR / "data" / "errors"
     ERROR_DIR.mkdir(parents=True, exist_ok=True)
+    LOG_DIR = ROOT_DIR / "log"
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
 
     users_file_path = DATA.get("users_file_path")
     if not users_file_path:
@@ -847,12 +918,14 @@ def main():
     prompts_file_stem = Path(args.prompts_file).stem
     model_config_slug = _build_model_config_slug(CONFIG)
     run_output_stem = f"MALMR_{recommendation_method}_{user_file_stem}_{prompts_file_stem}_{model_config_slug}"
+    run_session_token = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     OUTPUT_TSV_PATHS = {
-        variant: OUTPUT_DIR / f"{run_output_stem}_{variant}.tsv"
+        variant: OUTPUT_DIR / f"{run_output_stem}_{variant}_{run_session_token}.tsv.tmp"
         for variant in OUTPUT_VARIANTS
     }
-    ERROR_TSV_PATH = ERROR_DIR / f"{run_output_stem}_error_counts.tsv"
-    LOG_PATH, log_stream = _redirect_run_output_to_log(run_output_stem)
+    ERROR_TSV_PATH = ERROR_DIR / f"{run_output_stem}_error_counts_{run_session_token}.tsv.tmp"
+    LOG_PATH = LOG_DIR / f"{run_output_stem}_{run_session_token}.log.tmp"
+    log_stream = _redirect_run_output_to_log(LOG_PATH)
 
     n_input_items = EXPERIMENTAL_SETUP.get("n_input_items", 20)
 
@@ -874,9 +947,9 @@ def main():
     sampled_data.extend(list(file_data.items()))
     print(f"🧠 [ORCHESTRATOR] USERS_LOADED file={args.users_file}")
     for variant, output_path in OUTPUT_TSV_PATHS.items():
-        print(f"🧠 [ORCHESTRATOR] OUTPUT_TSV path={output_path} variant={variant}")
-    print(f"🧠 [ORCHESTRATOR] ERROR_TSV path={ERROR_TSV_PATH}")
-    print(f"🧠 [ORCHESTRATOR] LOG_FILE path={LOG_PATH}")
+        print(f"🧠 [ORCHESTRATOR] TEMP_OUTPUT_TSV path={output_path} variant={variant}")
+    print(f"🧠 [ORCHESTRATOR] TEMP_ERROR_TSV path={ERROR_TSV_PATH}")
+    print(f"🧠 [ORCHESTRATOR] TEMP_LOG_FILE path={LOG_PATH}")
 
 
     ## Load prompts
@@ -951,6 +1024,7 @@ def main():
         error_family: str,
         error_label: str,
         related_entity: str | None = None,
+        amount: int = 1,
     ) -> None:
         """Record one aggregated error increment and persist it immediately."""
         _record_error_count(
@@ -960,6 +1034,7 @@ def main():
             error_family=error_family,
             error_label=error_label,
             related_entity=related_entity,
+            amount=amount,
         )
         persist_error_counts()
 
@@ -978,6 +1053,25 @@ def main():
             entity_name=entity_name,
             error_family=error_family,
             labels=labels,
+            related_entity=related_entity,
+        )
+        persist_error_counts()
+
+    def record_error_count_map(
+        *,
+        user: str,
+        entity_name: str,
+        error_family: str,
+        counts: dict[str, int],
+        related_entity: str | None = None,
+    ) -> None:
+        """Record multiple quantitative error counts and persist them immediately."""
+        _record_error_count_map(
+            error_counts,
+            user=user,
+            entity_name=entity_name,
+            error_family=error_family,
+            counts=counts,
             related_entity=related_entity,
         )
         persist_error_counts()
@@ -1050,12 +1144,13 @@ def main():
                     agent_wrappers = create_agent_wrappers(
                         specialist_agents,
                         validated_output_cache=validated_wrapper_output_cache,
-                        error_counter=lambda *, user, entity_name, error_family, error_label, related_entity=None: record_error_count(
+                        error_counter=lambda *, user, entity_name, error_family, error_label, related_entity=None, amount=1: record_error_count(
                             user=user,
                             entity_name=entity_name,
                             error_family=error_family,
                             error_label=error_label,
                             related_entity=related_entity,
+                            amount=amount,
                         ),
                     )
                     print(f"🧠 [ORCHESTRATOR] SPECIALIST_WRAPPERS_CREATED names={[t.__name__ for t in agent_wrappers]}")
@@ -1481,8 +1576,6 @@ def main():
                             )
                             orchestrator_labels.append("wrapper_duplicate_success")
 
-                        invalid_wrapper_outputs = {}
-
                         merge_missing_input_wrappers = []
                         merge_unexpected_input_wrappers = []
                         merge_actual_inputs_by_wrapper = {
@@ -1678,14 +1771,15 @@ def main():
                             record_error_count(user=user, entity_name=wrapper_name, error_family="contract", error_label="unexpected_success")
                         for wrapper_name in duplicated_successful_wrappers:
                             record_error_count(user=user, entity_name=wrapper_name, error_family="contract", error_label="duplicate_success")
-                        for wrapper_name, validation_labels in invalid_wrapper_outputs.items():
-                            record_error_labels(
-                                user=user,
-                                entity_name=wrapper_name,
-                                error_family="response",
-                                labels=validation_labels,
-                            )
 
+                        if merge_unexpected_input_wrappers:
+                            record_error_count(
+                                user=user,
+                                entity_name=MERGE_TOOL_NAME,
+                                error_family="contract_count",
+                                error_label="unexpected_input",
+                                amount=len(merge_unexpected_input_wrappers),
+                            )
                         for wrapper_name in merge_unexpected_input_wrappers:
                             record_error_count(
                                 user=user,
@@ -1693,6 +1787,14 @@ def main():
                                 error_family="contract",
                                 error_label="unexpected_input",
                                 related_entity=wrapper_name,
+                            )
+                        if merge_missing_input_wrappers:
+                            record_error_count(
+                                user=user,
+                                entity_name=MERGE_TOOL_NAME,
+                                error_family="contract_count",
+                                error_label="omitted_input",
+                                amount=len(merge_missing_input_wrappers),
                             )
                         for wrapper_name in merge_missing_input_wrappers:
                             record_error_count(
@@ -1702,6 +1804,14 @@ def main():
                                 error_label="omitted_input",
                                 related_entity=wrapper_name,
                             )
+                        if merge_exact_swap_pairs:
+                            record_error_count(
+                                user=user,
+                                entity_name=MERGE_TOOL_NAME,
+                                error_family="contract_count",
+                                error_label="lists_swapped",
+                                amount=len(merge_exact_swap_pairs),
+                            )
                         for wrapper_a, wrapper_b in sorted(merge_exact_swap_pairs):
                             record_error_count(
                                 user=user,
@@ -1709,6 +1819,14 @@ def main():
                                 error_family="contract",
                                 error_label="lists_swapped",
                                 related_entity=f"{wrapper_a}<->{wrapper_b}",
+                            )
+                        if merge_wrong_input_wrappers:
+                            record_error_count(
+                                user=user,
+                                entity_name=MERGE_TOOL_NAME,
+                                error_family="contract_count",
+                                error_label="wrong_list",
+                                amount=len(merge_wrong_input_wrappers),
                             )
                         for wrapper_name in sorted(merge_wrong_input_wrappers):
                             record_error_count(
@@ -1731,17 +1849,31 @@ def main():
 
                         for variant in OUTPUT_VARIANTS:
                             if merge_contract_ready and (not merge_tool_ranked_items[variant] or not merge_output_valid[variant]):
+                                merge_output_labels = classify_ranked_items_policy_errors(
+                                    local_recommendation_list,
+                                    merge_tool_ranked_items[variant],
+                                    output_items,
+                                    allow_missing=True,
+                                    allow_empty=False,
+                                ) or ["invalid_output"]
                                 record_error_labels(
                                     user=user,
                                     entity_name=MERGE_TOOL_NAME,
                                     error_family="response",
-                                    labels=classify_ranked_items_policy_errors(
+                                    labels=merge_output_labels,
+                                    related_entity=variant,
+                                )
+                                record_error_count_map(
+                                    user=user,
+                                    entity_name=MERGE_TOOL_NAME,
+                                    error_family="response_count",
+                                    counts=summarize_ranked_items_policy_counts(
                                         local_recommendation_list,
                                         merge_tool_ranked_items[variant],
                                         output_items,
                                         allow_missing=True,
                                         allow_empty=False,
-                                    ) or ["invalid_output"],
+                                    ),
                                     related_entity=variant,
                                 )
 
@@ -1774,17 +1906,31 @@ def main():
                                 if assistant_invalid_reasons_by_variant[variant] == ["missing_output_key"]:
                                     continue
                                 if not assistant_valid_by_variant[variant]:
+                                    assistant_output_labels = classify_ranked_items_policy_errors(
+                                        local_recommendation_list,
+                                        assistant_ranked_items_by_variant[variant],
+                                        output_items,
+                                        allow_missing=True,
+                                        allow_empty=False,
+                                    ) or ["invalid_output"]
                                     record_error_labels(
                                         user=user,
                                         entity_name="orchestrator",
                                         error_family="response",
-                                        labels=classify_ranked_items_policy_errors(
+                                        labels=assistant_output_labels,
+                                        related_entity=variant,
+                                    )
+                                    record_error_count_map(
+                                        user=user,
+                                        entity_name="orchestrator",
+                                        error_family="response_count",
+                                        counts=summarize_ranked_items_policy_counts(
                                             local_recommendation_list,
                                             assistant_ranked_items_by_variant[variant],
                                             output_items,
                                             allow_missing=True,
                                             allow_empty=False,
-                                        ) or ["invalid_output"],
+                                        ),
                                         related_entity=variant,
                                     )
                         for variant in assistant_merge_mismatches:
@@ -2095,12 +2241,35 @@ def main():
             print(f"\n🧠 [ORCHESTRATOR] USER_COMPLETED user={user} at={datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
             print(f"🧠 [ORCHESTRATOR] USER_DURATION user={user} duration={format_duration(user_elapsed)}\n")
 
+    final_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    FINAL_OUTPUT_TSV_PATHS, FINAL_ERROR_TSV_PATH, FINAL_LOG_PATH = _select_available_final_artifact_paths(
+        run_output_stem,
+        output_dir=OUTPUT_DIR,
+        error_dir=ERROR_DIR,
+        log_dir=LOG_DIR,
+        timestamp=final_timestamp,
+    )
+    for variant, output_path in list(OUTPUT_TSV_PATHS.items()):
+        output_path.replace(FINAL_OUTPUT_TSV_PATHS[variant])
+        OUTPUT_TSV_PATHS[variant] = FINAL_OUTPUT_TSV_PATHS[variant]
+    ERROR_TSV_PATH.replace(FINAL_ERROR_TSV_PATH)
+    ERROR_TSV_PATH = FINAL_ERROR_TSV_PATH
+    LOG_PATH.replace(FINAL_LOG_PATH)
+    LOG_PATH = FINAL_LOG_PATH
+
     end_time = time.time()
     elapsed = end_time - start_time
     
     print(f"\n🧠 [ORCHESTRATOR] RUN_COMPLETED at={datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"🧠 [ORCHESTRATOR] RUN_DURATION duration={format_duration(elapsed)}\n")
+    for variant, output_path in OUTPUT_TSV_PATHS.items():
+        print(f"🧠 [ORCHESTRATOR] FINAL_OUTPUT_TSV path={output_path} variant={variant}")
+    print(f"🧠 [ORCHESTRATOR] FINAL_ERROR_TSV path={ERROR_TSV_PATH}")
+    print(f"🧠 [ORCHESTRATOR] FINAL_LOG_FILE path={LOG_PATH}")
     log_stream.flush()
+    sys.stdout = sys.__stdout__
+    sys.stderr = sys.__stderr__
+    log_stream.close()
 
 
 if __name__ == "__main__":

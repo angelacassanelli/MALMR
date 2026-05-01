@@ -452,7 +452,7 @@ def load_models(config):
                     },
                     "vllm": {
                         "llm": {"model": "Qwen/Qwen3-8B", "base_url": "...", "max_tokens": 2048},
-                        "slm": {"model": "Qwen/Qwen3-4B", "base_url": "...", "max_tokens": 768}
+                        "slm": {"model": "Qwen/Qwen3-4B", "base_url": "...", "max_tokens": 512}
                     },
                     "hybrid": {
                         "llm": {"model": "Qwen/Qwen3-30B-A3B-Instruct-2507", "task": "text-generation", "max_new_tokens": 4096},

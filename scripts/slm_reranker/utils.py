@@ -1,5 +1,6 @@
 import pandas as pd
 from collections import defaultdict
+from collections import Counter
 import json
 import re
 
@@ -338,6 +339,49 @@ def classify_ranked_items_policy_errors(
     return labels
 
 
+def summarize_ranked_items_policy_counts(
+    expected_items,
+    ranked,
+    expected_len,
+    *,
+    allow_missing: bool = False,
+    allow_empty: bool = False,
+) -> dict[str, int]:
+    """Return quantitative ranked-list validation counts under a configurable policy."""
+    if isinstance(expected_items, str):
+        expected_items = [it.strip() for it in expected_items.split(",") if it.strip()]
+
+    normalized_ranked = [str(item).strip() for item in ranked if str(item).strip()] if ranked else []
+    expected_set = set(expected_items)
+    ranked_set = set(normalized_ranked)
+    ranked_counter = Counter(normalized_ranked)
+    counts: dict[str, int] = {}
+
+    if not normalized_ranked:
+        if not allow_empty:
+            counts["no_ranked_items"] = 1
+        return counts
+
+    too_many_items = max(len(normalized_ranked) - expected_len, 0)
+    if too_many_items > 0:
+        counts["too_many_items"] = too_many_items
+
+    duplicate_items = sum(item_count - 1 for item_count in ranked_counter.values() if item_count > 1)
+    if duplicate_items > 0:
+        counts["duplicate_item"] = duplicate_items
+
+    new_items = sum(item_count for item, item_count in ranked_counter.items() if item not in expected_set)
+    if new_items > 0:
+        counts["new_item"] = new_items
+
+    if not allow_missing:
+        missing_items = len(expected_set - ranked_set)
+        if missing_items > 0:
+            counts["missing_item"] = missing_items
+
+    return counts
+
+
 def validate_ranked_items_allow_missing(
     expected_items,
     ranked,
@@ -400,3 +444,16 @@ def classify_ranked_items_validation_errors(expected_items, ranked, expected_len
         labels.append("missing_item")
 
     return labels
+
+
+def summarize_ranked_items_validation_counts(expected_items, ranked, expected_len) -> dict[str, int]:
+    """Return quantitative counts for strict ranked-list validation failures."""
+    counts = summarize_ranked_items_policy_counts(
+        expected_items,
+        ranked,
+        expected_len,
+        allow_missing=False,
+        allow_empty=False,
+    )
+    counts.pop("too_many_items", None)
+    return counts

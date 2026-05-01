@@ -5,6 +5,7 @@ from langchain.tools import tool
 from utils import (
     classify_ranked_items_validation_errors,
     extract_ranked_items_from_text,
+    summarize_ranked_items_validation_counts,
 )
 
 try:
@@ -129,6 +130,7 @@ def create_agent_wrappers(
                 error_family: str,
                 error_label: str,
                 related_entity: str | None = None,
+                amount: int = 1,
             ) -> None:
                 """Record a wrapper-scoped error count when a callback is available."""
                 if error_counter is None:
@@ -141,6 +143,7 @@ def create_agent_wrappers(
                     error_family=error_family,
                     error_label=error_label,
                     related_entity=related_entity,
+                    amount=amount,
                 )
 
             def _extract_expected_items(request_payload) -> list[str] | None:
@@ -280,6 +283,11 @@ def create_agent_wrappers(
                             raw_ranked_items,
                             len(expected_items),
                         )
+                        raw_validation_counts = summarize_ranked_items_validation_counts(
+                            expected_items,
+                            raw_ranked_items,
+                            len(expected_items),
+                        )
                         ranked_items = _normalize_specialist_ranked_items(
                             expected_items,
                             raw_ranked_items,
@@ -296,6 +304,14 @@ def create_agent_wrappers(
                         if response_labels:
                             for label in response_labels:
                                 _record_wrapper_error(request_payload, "response", label)
+                        if raw_validation_counts:
+                            for label, amount in raw_validation_counts.items():
+                                _record_wrapper_error(
+                                    request_payload,
+                                    "response_count",
+                                    label,
+                                    amount=amount,
+                                )
                         if raw_ranked_items != ranked_items:
                             print(
                                 f"⚠️ [SPECIALIST] WRAPPER_NORMALIZED_OUTPUT agent={agent_name} "

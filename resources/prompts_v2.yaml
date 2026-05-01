@@ -43,6 +43,7 @@ category_agent_prompt_template: |
   RULES:
   - Only include items from the input list: every output item must come from the provided input list.
   - The output list must be a permutation of the input list: no new item IDs, no missing item IDs, no duplicate item IDs.
+  - Before returning, verify that ranked_items has the same length as the input list and that each input item ID appears exactly once.
   - Re-rank based on relevance; do not preserve the input order by default.
   - Output must be a valid JSON only (no extra text).
   - If uncertain about a small group of near-tied items, use the original relative order only for that local tie.
@@ -108,6 +109,7 @@ heuristic_agent_prompt_template: |
   RULES:
   - Only include items from the input list: every output item must come from the provided input list.
   - The output list must be a permutation of the input list: no new item IDs, no missing item IDs, no duplicate item IDs.
+  - Before returning, verify that ranked_items has the same length as the input list and that each input item ID appears exactly once.
   - Never output an empty list.
   - Never output a partial list.
   - Do not preserve the input order by default.
