@@ -54,6 +54,7 @@ MISSING_ITEM = object()
 RAW_ITEM_METADATA_CACHE = {}
 CURRENT_LOCAL_TO_ASIN = ContextVar("current_local_to_asin", default={})
 CURRENT_ASIN_TO_LOCAL = ContextVar("current_asin_to_local", default={})
+CURRENT_USER_ID = ContextVar("current_user_id", default=None)
 
 
 def set_current_item_id_mapping(local_to_asin: dict[str, str]):
@@ -75,6 +76,26 @@ def clear_current_item_id_mapping(tokens=None) -> None:
 
     CURRENT_LOCAL_TO_ASIN.set({})
     CURRENT_ASIN_TO_LOCAL.set({})
+
+
+def set_current_user_id(user_id: str):
+    """Register the current user ID for specialist tool calls."""
+    normalized_user_id = str(user_id).strip()
+    return CURRENT_USER_ID.set(normalized_user_id)
+
+
+def clear_current_user_id(token=None) -> None:
+    """Clear or reset the current user ID after a user run completes."""
+    if token is not None:
+        CURRENT_USER_ID.reset(token)
+        return
+
+    CURRENT_USER_ID.set(None)
+
+
+def get_current_user_id() -> str | None:
+    """Return the currently bound user ID, if any."""
+    return CURRENT_USER_ID.get()
 
 
 def _to_asin(item_id: str) -> str:
@@ -129,7 +150,7 @@ def _normalize_dispatcher_category_key(raw_category: str | None) -> str | None:
     return CATEGORY_KEY_ALIASES.get(normalized, normalized)
 
 @tool
-def dispatcher(user_id: str, recommendation_list: list[str]) -> dict:
+def dispatcher(recommendation_list: list[str]) -> dict:
     """
     Dispatch recommendation_list items to specialist sub-agents in a multi-agent reranking system.
 
@@ -334,40 +355,41 @@ def _filter_user_profile(user: dict) -> dict:
 
 
 @tool
-def retrieve_user_profile(user_id: str):
+def retrieve_user_profile():
     """
     Retrieve a user profile from the JSONL user_profiles file.
 
-    This tool reads the file line by line and returns the profile for the given user_id.
-    If the user_id is not found, returns found=False and metadata=None.
-
-    Args:
-        user_id (str): The ID of the user to retrieve.
+    This tool reads the file line by line and returns the profile for the current
+    user bound in runtime context.
 
     Returns:
         dict: {"user_id": ..., "found": True/False, "profile": dict or None}
 
     Example:
-        >>> retrieve_user_profile("A1B2C3D4")
+        >>> retrieve_user_profile()
         {
             "user_id": "A1B2C3D4",
             "found": True,
             "profile": { ... full user profile ... }
         }
     """
-    print(f"\n🤖 [SPECIALIST] TOOL_RETRIEVE_USER_PROFILE_START user_id={user_id}")
+    current_user_id = get_current_user_id()
+    if not current_user_id:
+        raise RuntimeError("Current user ID is not bound for retrieve_user_profile")
 
-    result = {"user_id": user_id, "found": False, "profile": None}
+    print(f"\n🤖 [SPECIALIST] TOOL_RETRIEVE_USER_PROFILE_START user_id={current_user_id}")
 
-    cached_profile = _load_filtered_user_profile(user_id)
+    result = {"user_id": current_user_id, "found": False, "profile": None}
+
+    cached_profile = _load_filtered_user_profile(current_user_id)
     if cached_profile is not MISSING_PROFILE:
         result["found"] = True
         result["profile"] = cached_profile
 
     if result["found"]:
-        print(f"🤖 [SPECIALIST] USER_PROFILE_FOUND user_id={user_id}")
+        print(f"🤖 [SPECIALIST] USER_PROFILE_FOUND user_id={current_user_id}")
     else:
-        print(f"⚠️ [SPECIALIST] USER_PROFILE_NOT_FOUND user_id={user_id}")
+        print(f"⚠️ [SPECIALIST] USER_PROFILE_NOT_FOUND user_id={current_user_id}")
 
     return result
 

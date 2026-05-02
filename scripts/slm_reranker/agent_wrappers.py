@@ -2,6 +2,7 @@ import json
 from requests.exceptions import ReadTimeout, ConnectionError, SSLError, ChunkedEncodingError
 from huggingface_hub.utils import HfHubHTTPError
 from langchain.tools import tool
+from tools import get_current_user_id
 from utils import (
     classify_ranked_items_validation_errors,
     extract_ranked_items_from_text,
@@ -136,7 +137,7 @@ def create_agent_wrappers(
                 if error_counter is None:
                     return
                 request_context = _extract_request_context(request_payload)
-                user_id_value = request_context[0] if request_context is not None else "-"
+                user_id_value = request_context[0] if request_context is not None else (get_current_user_id() or "-")
                 error_counter(
                     user=user_id_value,
                     entity_name=tool_name,
@@ -161,16 +162,16 @@ def create_agent_wrappers(
                 return None
 
             def _extract_request_context(request_payload) -> tuple[str, list[str]] | None:
-                """Extract the cacheable user_id/items tuple from a wrapper request payload."""
+                """Extract the cacheable bound-user/items tuple from a wrapper request payload."""
+                current_user_id = get_current_user_id()
+                if not current_user_id:
+                    return None
+
                 if isinstance(request_payload, dict):
-                    user_id_value = request_payload.get("user_id")
                     normalized_items = _coerce_tool_item_list(request_payload.get("items"))
-                    if user_id_value is None or normalized_items is None:
+                    if normalized_items is None or not normalized_items:
                         return None
-                    normalized_user_id = str(user_id_value).strip()
-                    if not normalized_user_id or not normalized_items:
-                        return None
-                    return normalized_user_id, normalized_items
+                    return current_user_id, normalized_items
 
                 if isinstance(request_payload, str):
                     try:
@@ -217,37 +218,21 @@ def create_agent_wrappers(
 
             @tool(name_or_callable=tool_name)
             def _tool(
-                request: str | dict | None = None,
-                user_id: str | None = None,
-                items: list[str] | str | None = None,
+                items: list[str] | str,
             ) -> str:
                 """Wrapper tool to invoke the specialist agent."""
                 normalized_items = _coerce_tool_item_list(items)
-
-                if isinstance(request, dict):
-                    request_payload = dict(request)
-                    if user_id is not None:
-                        request_payload["user_id"] = user_id
-                    if normalized_items is not None:
-                        request_payload["items"] = normalized_items
-                elif request is None:
-                    if user_id is None or normalized_items is None:
-                        return _error_response("missing_request_payload", f"Error invoking {agent_name}: missing request payload")
-                    request_payload = {"user_id": user_id, "items": normalized_items}
-                else:
-                    request_payload = request
+                if normalized_items is None:
+                    return _error_response("missing_request_payload", f"Error invoking {agent_name}: missing request payload")
+                request_payload = {"items": normalized_items}
 
                 expected_items = _extract_expected_items(request_payload)
                 cache_key = _build_cache_key(request_payload)
 
-                if isinstance(request_payload, list):
-                    request_text = ", ".join(str(item) for item in request_payload)
-                elif isinstance(request_payload, dict):
+                if isinstance(request_payload, dict):
                     request_text = json.dumps(request_payload, ensure_ascii=False)
-                elif not isinstance(request_payload, str):
-                    request_text = str(request_payload)
                 else:
-                    request_text = request_payload
+                    request_text = str(request_payload)
 
                 if cache_key is not None:
                     cached_response = validated_output_cache.get(cache_key)

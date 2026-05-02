@@ -9,12 +9,14 @@ from agent_wrappers import create_agent_wrappers
 from models import load_models
 from tools import (
     clear_current_item_id_mapping,
+    clear_current_user_id,
     dispatcher,
     merger,
     retrieve_item_metadata_for_category,
     retrieve_item_metadata_for_heuristic,
     retrieve_user_profile,
     set_current_item_id_mapping,
+    set_current_user_id,
 )
 from utils import (
     build_local_item_id_maps,
@@ -483,20 +485,15 @@ def _build_merger_recovery_inputs(
 
 
 def _normalize_wrapper_request_args(tool_args) -> dict | None:
-    """Normalize wrapper tool-call arguments to {user_id, items}."""
+    """Normalize wrapper tool-call arguments to {items}."""
     if not isinstance(tool_args, dict):
         return None
 
-    user_id = tool_args.get("user_id")
     items = _normalize_tool_item_list(tool_args.get("items"))
-    if user_id is None or items is None:
+    if items is None:
         return None
 
-    normalized_user_id = str(user_id).strip()
-    if not normalized_user_id:
-        return None
-
-    return {"user_id": normalized_user_id, "items": items}
+    return {"items": items}
 
 
 def _normalize_partial_lists_payload(partial_lists) -> dict[str, list[str]] | None:
@@ -656,7 +653,6 @@ def _labels_from_orchestrator_state(
     missing_required_wrappers: list[str],
     required_wrapper_failures: list[str],
     invalid_wrapper_args: list[str],
-    wrong_wrapper_user_ids: list[str],
     wrong_wrapper_items: list[str],
     unexpected_successful_wrappers: list[str],
     duplicated_successful_wrappers: list[str],
@@ -691,8 +687,6 @@ def _labels_from_orchestrator_state(
         labels.append("required_wrapper_failed")
     if invalid_wrapper_args:
         labels.append("wrapper_call_args_invalid")
-    if wrong_wrapper_user_ids:
-        labels.append("wrapper_wrong_user_id")
     if wrong_wrapper_items:
         labels.append("wrapper_wrong_items")
     if unexpected_successful_wrappers:
@@ -1118,6 +1112,7 @@ def main():
                 local_recommendation_list = []
                 local_to_asin = {}
                 item_id_mapping_tokens = None
+                current_user_id_token = None
                 print(
                     f"🧠 [ORCHESTRATOR] USER_ATTEMPT_START user={user} "
                     f"attempt={user_attempt}/{effective_user_attempts}"
@@ -1129,6 +1124,7 @@ def main():
                     if not recommendation_list:
                         raise ValueError(f"Empty recommendation list for user {user}")
 
+                    current_user_id_token = set_current_user_id(user)
                     asin_to_local, local_to_asin = build_local_item_id_maps(recommendation_list)
                     local_recommendation_list = map_item_ids(recommendation_list, asin_to_local)
                     item_id_mapping_tokens = set_current_item_id_mapping(local_to_asin)
@@ -1165,7 +1161,6 @@ def main():
                     orchestrator_query = query_template.format(
                         recommendation_list=local_recommendation_list,
                         recommendation_list_json=json.dumps(local_recommendation_list, ensure_ascii=False),
-                        user_id=user,
                     )
 
                     final_ranked_local_items_by_variant = {variant: [] for variant in OUTPUT_VARIANTS}
@@ -1481,7 +1476,6 @@ def main():
                         orchestrator_labels = []
                         dispatcher_execution_count = len(attempt_dispatcher_execution_keys)
                         invalid_wrapper_args = []
-                        wrong_wrapper_user_ids = []
                         wrong_wrapper_items = []
 
                         if dispatcher_execution_count == 0:
@@ -1535,12 +1529,6 @@ def main():
                                 )
                                 continue
 
-                            if wrapper_request_args["user_id"] != str(user).strip():
-                                wrong_wrapper_user_ids.append(wrapper_name)
-                                invalid_reasons.append(
-                                    f"{wrapper_name} was called with wrong user_id {wrapper_request_args['user_id']}"
-                                )
-
                             if wrapper_request_args["items"] != expected_items:
                                 wrong_wrapper_items.append(wrapper_name)
                                 invalid_reasons.append(
@@ -1549,8 +1537,6 @@ def main():
 
                         if invalid_wrapper_args:
                             orchestrator_labels.append("wrapper_call_args_invalid")
-                        if wrong_wrapper_user_ids:
-                            orchestrator_labels.append("wrapper_wrong_user_id")
                         if wrong_wrapper_items:
                             orchestrator_labels.append("wrapper_wrong_items")
 
@@ -1763,8 +1749,6 @@ def main():
                             record_error_count(user=user, entity_name=wrapper_name, error_family="contract", error_label="failed")
                         for wrapper_name in invalid_wrapper_args:
                             record_error_count(user=user, entity_name=wrapper_name, error_family="contract", error_label="call_args_invalid")
-                        for wrapper_name in wrong_wrapper_user_ids:
-                            record_error_count(user=user, entity_name=wrapper_name, error_family="contract", error_label="wrong_user_id")
                         for wrapper_name in wrong_wrapper_items:
                             record_error_count(user=user, entity_name=wrapper_name, error_family="contract", error_label="wrong_items")
                         for wrapper_name in unexpected_successful_wrappers:
@@ -2220,6 +2204,7 @@ def main():
                     break
                 finally:
                     clear_current_item_id_mapping(item_id_mapping_tokens)
+                    clear_current_user_id(current_user_id_token)
 
             user_end_time = time.time()
             user_elapsed = user_end_time - user_start_time

@@ -9,8 +9,8 @@ category_agent_prompt_template: |
   Re-rank the provided items to maximize per-category relevance for the user within {category}.
 
   INPUT:
-  - "user_id": user identifier
   - "items": list of local item IDs for this run
+  - The current user is already bound to this run.
   - The input list contains the original top-10 items plus additional {category} items from the top-100.
   - Some top-10 items may fall outside {category}; keep them in the output.
 
@@ -25,10 +25,10 @@ category_agent_prompt_template: |
 
   REQUIRED TOOLS:
   1. 'retrieve_item_metadata_for_category': fetch metadata for each item in the list.
-  2. 'retrieve_user_profile': fetch the user's profile using the provided user_id.
+  2. 'retrieve_user_profile': fetch the current user's profile.
 
   INSTRUCTIONS:
-  1. Call 'retrieve_user_profile' once with the provided user_id.
+  1. Call 'retrieve_user_profile' once.
   2. Call 'retrieve_item_metadata_for_category' once with all input items.
   3. Use title, category.main, attributes, preference_traits, recent_interactions, and long_term_preferences.categories to rank the items by user relevance within {category}.
   4. Treat category fit and user preference fit as the primary objective.
@@ -63,8 +63,8 @@ heuristic_agent_prompt_template: |
   Re-rank the provided items to optimize this heuristic for the user over the full ranked list.
 
   INPUT:
-  - "user_id": user identifier
   - "items": list of local item IDs for this run
+  - The current user is already bound to this run.
   - For this heuristic, the list is usually the full recommendation list from the dispatcher.
 
   GOAL:
@@ -79,10 +79,10 @@ heuristic_agent_prompt_template: |
 
   REQUIRED TOOLS:
   1. 'retrieve_item_metadata_for_heuristic': fetch metadata for each item in the list.
-  2. 'retrieve_user_profile': fetch the user's profile using the provided user_id.
+  2. 'retrieve_user_profile': fetch the current user's profile.
 
   INSTRUCTIONS:
-  1. Call 'retrieve_user_profile' once with the provided user_id.
+  1. Call 'retrieve_user_profile' once.
   2. Call 'retrieve_item_metadata_for_heuristic' once with all input items.
   3. Use the returned metadata to understand each item from title, category.main, category.path, and attributes.
   4. Re-rank the whole list according to the requested heuristic, not according to a generic compromise between heuristics.
@@ -132,7 +132,6 @@ orchestrator_agent_prompt: |
   maximizing one or more heuristics while preserving relevance within each category for the given user.
 
   INPUT: You will receive exactly one JSON object with:
-  - "user_id": the ID of the user
   - "recommendation_list": the user's top-N recommended items (original recommendation order)
   - recommendation_list contains opaque local item IDs for this run, not ASINs.
 
@@ -145,17 +144,17 @@ orchestrator_agent_prompt: |
 
   TASKS:
   1. First, call the Dispatcher tool to split input items.
-     Input: {{"user_id": <user_id>, "recommendation_list": <recommendation_list>}}
+     Input: {{"recommendation_list": <recommendation_list>}}
      Output: The dispatcher returns a dictionary where:
        - each category name maps to the list of items assigned to that category;
        - each heuristic name maps to the list of items assigned to that heuristic.
   2. For each heuristic h in HEURISTICS:
        - take heuristic_items = dispatcher_output[h] (key must match the heuristic name exactly);
-       - invoke the corresponding heuristic agent using {{"user_id": <user_id>, "items": heuristic_items}};
+       - invoke the corresponding heuristic agent using {{"items": heuristic_items}};
        - if dispatcher_output[h] is missing or empty, do not invoke the agent.
   3. For each category c in CATEGORIES:
        - take category_items = dispatcher_output[c] (key must match the category name exactly);
-       - invoke the corresponding category agent using {{"user_id": <user_id>, "items": category_items}};
+       - invoke the corresponding category agent using {{"items": category_items}};
        - if dispatcher_output[c] is missing or empty, do not invoke the agent.
   4. Collect re-ranked lists from the specialist agents.
   5. Build category_partial_lists containing:
@@ -180,7 +179,7 @@ orchestrator_agent_prompt: |
   - Never stop after Dispatcher.
   - Never skip merger.
   - When calling a wrapper tool, pass only:
-    {{"user_id": <user_id>, "items": <subset>}}
+    {{"items": <subset>}}
     Do not use a "request" field.
   - Do not modify, merge, or reassign dispatcher subsets before sending them to wrappers.
   - For each non-empty dispatcher subset, call the corresponding wrapper at most once successfully.
@@ -196,4 +195,4 @@ orchestrator_agent_prompt: |
 
 # Orchestrator Query Template
 query_template: |
-  {{"user_id": "{user_id}", "recommendation_list": {recommendation_list_json}}}
+  {{"recommendation_list": {recommendation_list_json}}}
