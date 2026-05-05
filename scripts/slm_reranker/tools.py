@@ -25,9 +25,19 @@ HEURISTIC_WRAPPER_BY_VARIANT = {
     "diversity": "diversity_agent_wrapper",
     "accuracy": "accuracy_agent_wrapper",
 }
-HEURISTIC_WEIGHT_BY_VARIANT = {
-    "diversity": 1.0,
-    "accuracy": 1.0,
+MERGER_FORMULA_WEIGHTS_BY_VARIANT = {
+    "diversity": {
+        "alpha": 0.10,
+        "beta": 0.30,
+        "gamma": 0.45,
+        "delta": 0.15,
+    },
+    "accuracy": {
+        "alpha": 0.15,
+        "beta": 0.40,
+        "gamma": 0.25,
+        "delta": 0.20,
+    },
 }
 
 DATA_CONFIG = CONFIG.get("data")
@@ -229,37 +239,94 @@ def _merge_specialist_lists(
     partial_lists: dict[str, list[str]],
     *,
     heuristic_wrapper_name: str,
-    heuristic_weight: float,
+    variant: str,
 ) -> list[str]:
-    """Merge categories plus one heuristic ranking into a final ordered list."""
-    scores = defaultdict(float)
+    """
+    Merge category outputs plus one heuristic ranking using the weighted normalized formula.
+
+    C(i) is implemented as the average normalized score across successful category-wrapper
+    rankings that contain item i. Missing category or heuristic evidence contributes 0.
+    """
     category_score_sums = defaultdict(float)
     category_occurrence_counts = defaultdict(int)
     base_positions = {item: idx for idx, item in enumerate(recommendation_list)}
-
-    for rank, item in enumerate(recommendation_list, start=1):
-        scores[item] += 1 / rank
+    weights = MERGER_FORMULA_WEIGHTS_BY_VARIANT[variant]
+    base_scores = _build_normalized_rank_scores(recommendation_list)
+    heuristic_scores = {}
+    heuristic_positions = {}
 
     for agent, ranked_list in partial_lists.items():
-        for rank, item in enumerate(ranked_list, start=1):
-            if agent == heuristic_wrapper_name:
-                scores[item] += heuristic_weight * (1 / rank)
-            elif agent in HEURISTIC_WRAPPER_NAMES:
-                continue
-            else:
-                category_score_sums[item] += 1 / rank
-                category_occurrence_counts[item] += 1
+        if agent == heuristic_wrapper_name:
+            heuristic_scores = _build_normalized_rank_scores(ranked_list)
+            heuristic_positions = {
+                item: idx for idx, item in enumerate(ranked_list)
+            }
+            continue
+        if agent in HEURISTIC_WRAPPER_NAMES:
+            continue
 
-    for item, total_category_score in category_score_sums.items():
-        scores[item] += total_category_score / category_occurrence_counts[item]
+        category_scores_for_agent = _build_normalized_rank_scores(ranked_list)
+        for item, score in category_scores_for_agent.items():
+            category_score_sums[item] += score
+            category_occurrence_counts[item] += 1
 
-    merged_ranking = sorted(
-        scores.items(),
-        key=lambda x: (-x[1], base_positions.get(x[0], float("inf")))
-    )
+    category_scores = {
+        item: total_score / category_occurrence_counts[item]
+        for item, total_score in category_score_sums.items()
+    }
+
+    merged_ranking = []
+    for item in recommendation_list:
+        base_score = base_scores.get(item, 0.0)
+        category_score = category_scores.get(item, 0.0)
+        heuristic_score = heuristic_scores.get(item, 0.0)
+        agreement_score = min(category_score, heuristic_score)
+        final_score = (
+            weights["alpha"] * base_score
+            + weights["beta"] * category_score
+            + weights["gamma"] * heuristic_score
+            + weights["delta"] * agreement_score
+        )
+        merged_ranking.append((item, final_score))
+
+    if variant == "diversity":
+        merged_ranking.sort(
+            key=lambda x: (
+                -x[1],
+                heuristic_positions.get(x[0], float("inf")),
+                base_positions.get(x[0], float("inf")),
+            )
+        )
+    else:
+        merged_ranking.sort(key=lambda x: (-x[1], base_positions.get(x[0], float("inf"))))
     merged_items = [item for item, _ in merged_ranking]
     merged_items = merged_items[:n_output_items] if n_output_items is not None else merged_items
     return merged_items
+
+
+def _normalized_rank_score(rank: int, ranking_length: int) -> float:
+    """Convert a 1-based rank into a normalized descending score in [0, 1]."""
+    if ranking_length <= 1:
+        return 1.0
+    return 1.0 - ((rank - 1) / (ranking_length - 1))
+
+
+def _build_normalized_rank_scores(
+    ranked_list: list[str],
+    *,
+    ranking_length: int | None = None,
+) -> dict[str, float]:
+    """Build item -> normalized score for a ranking, preserving the first occurrence only."""
+    if not ranked_list:
+        return {}
+
+    effective_length = ranking_length if ranking_length is not None else len(ranked_list)
+    scores = {}
+    for rank, item in enumerate(ranked_list, start=1):
+        if item in scores:
+            continue
+        scores[item] = _normalized_rank_score(rank, effective_length)
+    return scores
 
 
 def _build_merger_partial_lists(
@@ -292,8 +359,17 @@ def merger(
     - accuracy_ranked_items: accuracy wrapper ranked_items array, when available
 
     Formulas:
-    - diversity output = input + diversity + avg(category scores)
-    - accuracy output = input + 1.5 * accuracy + avg(category scores)
+    - norm(rank, L) = 1 - (rank - 1) / (L - 1)
+    - B(i) = norm(rank of i in recommendation_list, len(recommendation_list))
+    - H_v(i) = norm(rank of i in the heuristic list for variant v, len(heuristic list for v))
+    - C(i) = average normalized score across successful category-wrapper lists containing i,
+      with each category list normalized by its own length
+    - A_v(i) = min(C(i), H_v(i))
+    - S_acc(i) = 0.15 * B(i) + 0.40 * C(i) + 0.25 * H_acc(i) + 0.20 * A_acc(i)
+    - S_div(i) = 0.10 * B(i) + 0.30 * C(i) + 0.45 * H_div(i) + 0.15 * A_div(i)
+    - Tie-breaking:
+      accuracy -> original recommendation order
+      diversity -> diversity heuristic order, then original recommendation order
 
     Returns:
         JSON object string:
@@ -320,13 +396,13 @@ def merger(
             recommendation_list,
             diversity_partial_lists,
             heuristic_wrapper_name=HEURISTIC_WRAPPER_BY_VARIANT["diversity"],
-            heuristic_weight=HEURISTIC_WEIGHT_BY_VARIANT["diversity"],
+            variant="diversity",
         ),
         "accuracy_ranked_items": _merge_specialist_lists(
             recommendation_list,
             accuracy_partial_lists,
             heuristic_wrapper_name=HEURISTIC_WRAPPER_BY_VARIANT["accuracy"],
-            heuristic_weight=HEURISTIC_WEIGHT_BY_VARIANT["accuracy"],
+            variant="accuracy",
         ),
     }
     return json.dumps(merged_payload, ensure_ascii=False)
