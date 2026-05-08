@@ -23,7 +23,7 @@ models:
 
     slm:
       model: "Qwen/Qwen2.5-14B-Instruct"
-      base_url: "http://10.74.1.7:8080/v1"
+      base_url: "http://10.74.1.13:8080/v1"
       api_key: "EMPTY"
       max_tokens: 1024
       timeout_s: 300
