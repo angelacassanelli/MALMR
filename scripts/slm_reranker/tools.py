@@ -1,7 +1,8 @@
 import json, yaml
+import math
 import re
 from pathlib import Path
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextvars import ContextVar
 from functools import lru_cache
 from langchain.tools import tool
@@ -20,25 +21,21 @@ with open(CONFIG_PATH, "r", encoding="utf-8") as f:
 
 categories = CONFIG.get("categories", [])
 heuristics = CONFIG.get("heuristics", [])
+CATEGORY_WRAPPER_NAMES = {f"{category}_agent_wrapper" for category in categories}
 HEURISTIC_WRAPPER_NAMES = {f"{heuristic}_agent_wrapper" for heuristic in heuristics}
 HEURISTIC_WRAPPER_BY_VARIANT = {
     "diversity": "diversity_agent_wrapper",
     "accuracy": "accuracy_agent_wrapper",
 }
-MERGER_FORMULA_WEIGHTS_BY_VARIANT = {
-    "diversity": {
-        "alpha": 0.10,
-        "beta": 0.30,
-        "gamma": 0.45,
-        "delta": 0.15,
-    },
-    "accuracy": {
-        "alpha": 0.15,
-        "beta": 0.40,
-        "gamma": 0.25,
-        "delta": 0.20,
-    },
-}
+MERGER_CATEGORY_HOME_SHARE = 0.75
+ACCURACY_HEURISTIC_SHARE = 0.70
+ACCURACY_CATEGORY_SHARE = 0.20
+ACCURACY_AGREEMENT_SHARE = 0.10
+DIVERSITY_RELEVANCE_HEURISTIC_SHARE = 0.65
+DIVERSITY_RELEVANCE_CATEGORY_SHARE = 0.35
+DIVERSITY_GAIN_DISTANCE_SHARE = 0.70
+DIVERSITY_GAIN_COVERAGE_SHARE = 0.30
+HIERARCHY_LEVELS = (1, 2, 3)
 
 DATA_CONFIG = CONFIG.get("data")
 if not DATA_CONFIG:
@@ -241,92 +238,463 @@ def _merge_specialist_lists(
     heuristic_wrapper_name: str,
     variant: str,
 ) -> list[str]:
-    """
-    Merge category outputs plus one heuristic ranking using the weighted normalized formula.
-
-    C(i) is implemented as the average normalized score across successful category-wrapper
-    rankings that contain item i. Missing category or heuristic evidence contributes 0.
-    """
-    category_score_sums = defaultdict(float)
-    category_occurrence_counts = defaultdict(int)
-    base_positions = {item: idx for idx, item in enumerate(recommendation_list)}
-    weights = MERGER_FORMULA_WEIGHTS_BY_VARIANT[variant]
-    base_scores = _build_normalized_rank_scores(recommendation_list)
-    heuristic_scores = {}
-    heuristic_positions = {}
-
-    for agent, ranked_list in partial_lists.items():
-        if agent == heuristic_wrapper_name:
-            heuristic_scores = _build_normalized_rank_scores(ranked_list)
-            heuristic_positions = {
-                item: idx for idx, item in enumerate(ranked_list)
-            }
-            continue
-        if agent in HEURISTIC_WRAPPER_NAMES:
-            continue
-
-        category_scores_for_agent = _build_normalized_rank_scores(ranked_list)
-        for item, score in category_scores_for_agent.items():
-            category_score_sums[item] += score
-            category_occurrence_counts[item] += 1
-
-    category_scores = {
-        item: total_score / category_occurrence_counts[item]
-        for item, total_score in category_score_sums.items()
-    }
-
-    merged_ranking = []
-    for item in recommendation_list:
-        base_score = base_scores.get(item, 0.0)
-        category_score = category_scores.get(item, 0.0)
-        heuristic_score = heuristic_scores.get(item, 0.0)
-        agreement_score = min(category_score, heuristic_score)
-        final_score = (
-            weights["alpha"] * base_score
-            + weights["beta"] * category_score
-            + weights["gamma"] * heuristic_score
-            + weights["delta"] * agreement_score
+    if variant == "accuracy":
+        return _merge_accuracy_list(
+            recommendation_list,
+            partial_lists,
+            heuristic_wrapper_name=heuristic_wrapper_name,
         )
-        merged_ranking.append((item, final_score))
-
     if variant == "diversity":
-        merged_ranking.sort(
-            key=lambda x: (
-                -x[1],
-                heuristic_positions.get(x[0], float("inf")),
-                base_positions.get(x[0], float("inf")),
-            )
+        return _merge_diversity_list(
+            recommendation_list,
+            partial_lists,
+            heuristic_wrapper_name=heuristic_wrapper_name,
         )
-    else:
-        merged_ranking.sort(key=lambda x: (-x[1], base_positions.get(x[0], float("inf"))))
-    merged_items = [item for item, _ in merged_ranking]
-    merged_items = merged_items[:n_output_items] if n_output_items is not None else merged_items
-    return merged_items
+    raise ValueError(f"Unsupported merger variant: {variant}")
 
 
-def _normalized_rank_score(rank: int, ranking_length: int) -> float:
-    """Convert a 1-based rank into a normalized descending score in [0, 1]."""
-    if ranking_length <= 1:
+def _discounted_rank_score(rank: int) -> float:
+    """Return a top-heavy DCG-style rank score."""
+    if rank <= 0:
         return 1.0
-    return 1.0 - ((rank - 1) / (ranking_length - 1))
+    return 1.0 / math.log2(rank + 1)
 
 
-def _build_normalized_rank_scores(
+def _build_discounted_rank_scores(
     ranked_list: list[str],
-    *,
-    ranking_length: int | None = None,
 ) -> dict[str, float]:
-    """Build item -> normalized score for a ranking, preserving the first occurrence only."""
+    """Build item -> discounted score for a ranking, preserving first occurrence only."""
     if not ranked_list:
         return {}
 
-    effective_length = ranking_length if ranking_length is not None else len(ranked_list)
     scores = {}
     for rank, item in enumerate(ranked_list, start=1):
         if item in scores:
             continue
-        scores[item] = _normalized_rank_score(rank, effective_length)
+        scores[item] = _discounted_rank_score(rank)
     return scores
+
+
+def _wrapper_name_to_dispatcher_key(wrapper_name: str) -> str | None:
+    """Convert `<key>_agent_wrapper` back into the dispatcher/category key."""
+    if not isinstance(wrapper_name, str):
+        return None
+    suffix = "_agent_wrapper"
+    if not wrapper_name.endswith(suffix):
+        return None
+    key = wrapper_name[: -len(suffix)].strip()
+    return key or None
+
+
+def _normalize_category_partial_lists_for_merger(
+    category_partial_lists: dict[str, list[str]],
+) -> dict[str, list[str]]:
+    """
+    Canonicalize merger category-partial-list keys to wrapper names.
+
+    The live orchestrator often passes dispatcher keys such as `electronics`, while
+    the merger logic expects canonical wrapper names such as
+    `electronics_agent_wrapper` to recover the item's own-category signal.
+    """
+    normalized_partial_lists = {}
+    source_quality_by_wrapper = {}
+
+    for raw_key, ranked_list in category_partial_lists.items():
+        normalized_key = str(raw_key).strip()
+        if not normalized_key:
+            continue
+
+        if normalized_key in CATEGORY_WRAPPER_NAMES:
+            canonical_wrapper_name = normalized_key
+            source_quality = 1
+        else:
+            dispatcher_key = _normalize_dispatcher_category_key(normalized_key)
+            candidate_wrapper_name = f"{dispatcher_key}_agent_wrapper" if dispatcher_key else None
+            if candidate_wrapper_name in CATEGORY_WRAPPER_NAMES:
+                canonical_wrapper_name = candidate_wrapper_name
+            else:
+                canonical_wrapper_name = normalized_key
+            source_quality = 0
+
+        existing_quality = source_quality_by_wrapper.get(canonical_wrapper_name, -1)
+        if source_quality >= existing_quality:
+            normalized_partial_lists[canonical_wrapper_name] = list(ranked_list)
+            source_quality_by_wrapper[canonical_wrapper_name] = source_quality
+
+    return normalized_partial_lists
+
+
+def _load_raw_items_for_asins(asin_ids: set[str]) -> None:
+    """Populate the raw item metadata cache for the requested ASIN ids."""
+    pending_asins = {
+        str(asin_id).strip()
+        for asin_id in asin_ids
+        if str(asin_id).strip() and RAW_ITEM_METADATA_CACHE.get(str(asin_id).strip()) is None
+    }
+    if not pending_asins:
+        return
+
+    with open(METADATA_PATH, "r", encoding="utf-8") as handle:
+        for line in handle:
+            try:
+                item = json.loads(line.strip())
+            except json.JSONDecodeError:
+                continue
+
+            asin_id = item.get("item_id")
+            if asin_id not in pending_asins:
+                continue
+
+            RAW_ITEM_METADATA_CACHE[asin_id] = item
+            pending_asins.remove(asin_id)
+            if not pending_asins:
+                break
+
+    for asin_id in pending_asins:
+        RAW_ITEM_METADATA_CACHE[asin_id] = MISSING_ITEM
+
+
+def _get_item_home_categories(item_ids: list[str]) -> dict[str, str | None]:
+    """Map each item to its normalized main category, when available."""
+    item_category_mapping = _load_item_category_mapping()
+    home_categories = {}
+    for item_id in item_ids:
+        asin_id = _to_asin(item_id)
+        raw_category = item_category_mapping.get(asin_id)
+        home_categories[item_id] = _normalize_dispatcher_category_key(raw_category)
+    return home_categories
+
+
+def _extract_category_path(item: dict) -> tuple[str, ...] | None:
+    """Extract the hierarchical category path from one raw metadata record."""
+    metadata = item.get("metadata")
+    if not isinstance(metadata, dict):
+        return None
+
+    category = metadata.get("category")
+    if not isinstance(category, dict):
+        return None
+
+    path = category.get("path")
+    if not isinstance(path, list):
+        return None
+
+    normalized_path = tuple(str(part).strip() for part in path if str(part).strip())
+    return normalized_path or None
+
+
+def _get_item_category_paths(item_ids: list[str]) -> dict[str, tuple[str, ...] | None]:
+    """Load hierarchical category paths for the requested items."""
+    asin_ids = {_to_asin(item_id) for item_id in item_ids if str(item_id).strip()}
+    _load_raw_items_for_asins(asin_ids)
+
+    paths_by_item = {}
+    for item_id in item_ids:
+        asin_id = _to_asin(item_id)
+        raw_item = RAW_ITEM_METADATA_CACHE.get(asin_id)
+        if raw_item is None or raw_item is MISSING_ITEM:
+            paths_by_item[item_id] = None
+            continue
+        paths_by_item[item_id] = _extract_category_path(raw_item)
+    return paths_by_item
+
+
+def _mean_or_zero(values: list[float]) -> float:
+    """Return the arithmetic mean or 0 for empty lists."""
+    if not values:
+        return 0.0
+    return sum(values) / len(values)
+
+
+def _path_prefix(path: tuple[str, ...] | None, level: int) -> tuple[str, ...] | None:
+    """Return the category path prefix up to the requested hierarchy level."""
+    if not path:
+        return None
+    cutoff = min(level, len(path))
+    return path[:cutoff]
+
+
+def _longest_common_prefix_len(left: tuple[str, ...], right: tuple[str, ...]) -> int:
+    """Return the common prefix length between two category paths."""
+    prefix_len = 0
+    for left_part, right_part in zip(left, right):
+        if left_part != right_part:
+            break
+        prefix_len += 1
+    return prefix_len
+
+
+def _hierarchical_category_distance(
+    left: tuple[str, ...] | None,
+    right: tuple[str, ...] | None,
+) -> float | None:
+    """Return the normalized hierarchical distance between two category paths."""
+    if not left or not right:
+        return None
+    max_depth = max(len(left), len(right))
+    if max_depth == 0:
+        return None
+    common_depth = _longest_common_prefix_len(left, right)
+    return 1.0 - (common_depth / max_depth)
+
+
+def _build_category_signal_by_item(
+    recommendation_list: list[str],
+    category_partial_lists: dict[str, list[str]],
+) -> tuple[dict[str, float], dict[str, float], dict[str, int]]:
+    """
+    Build category relevance signals for each candidate item.
+
+    The item's own category wrapper is the primary signal. Cross-category exposure
+    contributes only a small amount through the average score, which helps keep the
+    merger faithful to category-specific relevance instead of blindly averaging all
+    six category rankings.
+    """
+    category_partial_lists = _normalize_category_partial_lists_for_merger(category_partial_lists)
+    category_scores_by_wrapper = {
+        wrapper_name: _build_discounted_rank_scores(ranked_list)
+        for wrapper_name, ranked_list in category_partial_lists.items()
+    }
+    home_categories = _get_item_home_categories(recommendation_list)
+
+    signal_by_item = {}
+    own_category_score_by_item = {}
+    category_support_count_by_item = {}
+
+    for item_id in recommendation_list:
+        support_scores = [
+            scores[item_id]
+            for scores in category_scores_by_wrapper.values()
+            if item_id in scores
+        ]
+        avg_support_score = _mean_or_zero(support_scores)
+        category_support_count_by_item[item_id] = len(support_scores)
+
+        home_category = home_categories.get(item_id)
+        home_wrapper_name = f"{home_category}_agent_wrapper" if home_category else None
+        own_category_score = 0.0
+        if home_wrapper_name is not None:
+            own_category_score = category_scores_by_wrapper.get(home_wrapper_name, {}).get(item_id, 0.0)
+
+        if own_category_score > 0.0:
+            category_signal = (
+                MERGER_CATEGORY_HOME_SHARE * own_category_score
+                + (1.0 - MERGER_CATEGORY_HOME_SHARE) * avg_support_score
+            )
+        else:
+            category_signal = avg_support_score
+
+        signal_by_item[item_id] = category_signal
+        own_category_score_by_item[item_id] = own_category_score
+
+    return signal_by_item, own_category_score_by_item, category_support_count_by_item
+
+
+def _merge_accuracy_list(
+    recommendation_list: list[str],
+    partial_lists: dict[str, list[str]],
+    *,
+    heuristic_wrapper_name: str,
+) -> list[str]:
+    """Build the accuracy-focused ranking from category relevance plus accuracy heuristic."""
+    base_positions = {item: idx for idx, item in enumerate(recommendation_list)}
+    heuristic_ranked_list = partial_lists.get(heuristic_wrapper_name, [])
+    heuristic_scores = _build_discounted_rank_scores(heuristic_ranked_list)
+    heuristic_positions = {item: idx for idx, item in enumerate(heuristic_ranked_list)}
+
+    category_partial_lists = {
+        wrapper_name: ranked_list
+        for wrapper_name, ranked_list in partial_lists.items()
+        if wrapper_name not in HEURISTIC_WRAPPER_NAMES
+    }
+    category_signal_by_item, own_category_score_by_item, _ = _build_category_signal_by_item(
+        recommendation_list,
+        category_partial_lists,
+    )
+
+    merged_ranking = []
+    for item_id in recommendation_list:
+        heuristic_score = heuristic_scores.get(item_id, 0.0)
+        category_score = category_signal_by_item.get(item_id, 0.0)
+        agreement_score = math.sqrt(max(heuristic_score * category_score, 0.0))
+        final_score = (
+            ACCURACY_HEURISTIC_SHARE * heuristic_score
+            + ACCURACY_CATEGORY_SHARE * category_score
+            + ACCURACY_AGREEMENT_SHARE * agreement_score
+        )
+        merged_ranking.append((item_id, final_score))
+
+    merged_ranking.sort(
+        key=lambda entry: (
+            -entry[1],
+            heuristic_positions.get(entry[0], float("inf")),
+            -own_category_score_by_item.get(entry[0], 0.0),
+            base_positions.get(entry[0], float("inf")),
+        )
+    )
+    merged_items = [item_id for item_id, _ in merged_ranking]
+    return merged_items[:n_output_items] if n_output_items is not None else merged_items
+
+
+def _diversity_lambda(position: int) -> float:
+    """Use conservative diversity pressure to protect accuracy on the diversity list."""
+    if position <= 25:
+        return 0.22
+    if position <= 50:
+        return 0.16
+    return 0.10
+
+
+def _diversity_candidate_pool_size(position: int) -> int:
+    """Restrict diversification to the most relevant remaining items at each position."""
+    if position <= 25:
+        return 15
+    if position <= 50:
+        return 20
+    return 30
+
+
+def _compute_diversity_gain(
+    *,
+    item_path: tuple[str, ...] | None,
+    selected_items: list[str],
+    category_paths_by_item: dict[str, tuple[str, ...] | None],
+    prefix_counts_by_level: dict[int, Counter],
+    global_prefix_totals_by_level: dict[int, Counter],
+) -> float:
+    """
+    Estimate the list-wise diversity gain of adding one candidate item.
+
+    When the selection prefix is still empty, pairwise distance is undefined, so the
+    gain falls back to metadata-backed global rarity of the item's category prefixes.
+    """
+    if not item_path:
+        return 0.0
+
+    distance_values = []
+    for selected_item_id in selected_items:
+        distance = _hierarchical_category_distance(item_path, category_paths_by_item.get(selected_item_id))
+        if distance is not None:
+            distance_values.append(distance)
+    avg_distance = _mean_or_zero(distance_values)
+
+    coverage_values = []
+    for level in HIERARCHY_LEVELS:
+        prefix = _path_prefix(item_path, level)
+        if prefix is None:
+            continue
+        if selected_items:
+            coverage_values.append(1.0 / math.sqrt(1.0 + prefix_counts_by_level[level][prefix]))
+            continue
+
+        global_count = global_prefix_totals_by_level[level][prefix]
+        if global_count > 0:
+            coverage_values.append(1.0 / math.sqrt(global_count))
+    coverage_bonus = _mean_or_zero(coverage_values)
+
+    return (
+        DIVERSITY_GAIN_DISTANCE_SHARE * avg_distance
+        + DIVERSITY_GAIN_COVERAGE_SHARE * coverage_bonus
+    )
+
+
+def _merge_diversity_list(
+    recommendation_list: list[str],
+    partial_lists: dict[str, list[str]],
+    *,
+    heuristic_wrapper_name: str,
+) -> list[str]:
+    """Build the diversity-focused ranking with greedy list-wise selection."""
+    base_positions = {item: idx for idx, item in enumerate(recommendation_list)}
+    heuristic_ranked_list = partial_lists.get(heuristic_wrapper_name, [])
+    heuristic_scores = _build_discounted_rank_scores(heuristic_ranked_list)
+    heuristic_positions = {item: idx for idx, item in enumerate(heuristic_ranked_list)}
+
+    category_partial_lists = {
+        wrapper_name: ranked_list
+        for wrapper_name, ranked_list in partial_lists.items()
+        if wrapper_name not in HEURISTIC_WRAPPER_NAMES
+    }
+    category_signal_by_item, own_category_score_by_item, category_support_count_by_item = _build_category_signal_by_item(
+        recommendation_list,
+        category_partial_lists,
+    )
+    category_paths_by_item = _get_item_category_paths(recommendation_list)
+    global_prefix_totals_by_level = {level: Counter() for level in HIERARCHY_LEVELS}
+    for item_path in category_paths_by_item.values():
+        for level in HIERARCHY_LEVELS:
+            prefix = _path_prefix(item_path, level)
+            if prefix is not None:
+                global_prefix_totals_by_level[level][prefix] += 1
+
+    remaining_items = list(recommendation_list)
+    selected_items: list[str] = []
+    prefix_counts_by_level = {level: Counter() for level in HIERARCHY_LEVELS}
+
+    while remaining_items:
+        next_position = len(selected_items) + 1
+        diversity_lambda = _diversity_lambda(next_position)
+        candidate_pool_size = _diversity_candidate_pool_size(next_position)
+        best_item = None
+        best_key = None
+
+        relevance_sorted_items = sorted(
+            remaining_items,
+            key=lambda item_id: (
+                -(
+                    DIVERSITY_RELEVANCE_HEURISTIC_SHARE * heuristic_scores.get(item_id, 0.0)
+                    + DIVERSITY_RELEVANCE_CATEGORY_SHARE * category_signal_by_item.get(item_id, 0.0)
+                ),
+                heuristic_positions.get(item_id, float("inf")),
+                -own_category_score_by_item.get(item_id, 0.0),
+                base_positions.get(item_id, float("inf")),
+            ),
+        )
+        candidate_items = relevance_sorted_items[:candidate_pool_size]
+
+        for item_id in candidate_items:
+            heuristic_score = heuristic_scores.get(item_id, 0.0)
+            category_score = category_signal_by_item.get(item_id, 0.0)
+            relevance_score = (
+                DIVERSITY_RELEVANCE_HEURISTIC_SHARE * heuristic_score
+                + DIVERSITY_RELEVANCE_CATEGORY_SHARE * category_score
+            )
+            diversity_gain = _compute_diversity_gain(
+                item_path=category_paths_by_item.get(item_id),
+                selected_items=selected_items,
+                category_paths_by_item=category_paths_by_item,
+                prefix_counts_by_level=prefix_counts_by_level,
+                global_prefix_totals_by_level=global_prefix_totals_by_level,
+            )
+            final_score = (
+                (1.0 - diversity_lambda) * relevance_score
+                + diversity_lambda * diversity_gain
+            )
+
+            candidate_key = (
+                final_score,
+                relevance_score,
+                heuristic_score,
+                category_support_count_by_item.get(item_id, 0),
+                own_category_score_by_item.get(item_id, 0.0),
+                -base_positions.get(item_id, float("inf")),
+            )
+            if best_key is None or candidate_key > best_key:
+                best_item = item_id
+                best_key = candidate_key
+
+        if best_item is None:
+            break
+
+        selected_items.append(best_item)
+        remaining_items.remove(best_item)
+        item_path = category_paths_by_item.get(best_item)
+        for level in HIERARCHY_LEVELS:
+            prefix = _path_prefix(item_path, level)
+            if prefix is not None:
+                prefix_counts_by_level[level][prefix] += 1
+
+    return selected_items[:n_output_items] if n_output_items is not None else selected_items
 
 
 def _build_merger_partial_lists(
@@ -336,7 +704,7 @@ def _build_merger_partial_lists(
     heuristic_ranked_items: list[str] | None,
 ) -> dict[str, list[str]]:
     """Build the synthetic partial_lists view consumed by the deterministic merge logic."""
-    partial_lists = dict(category_partial_lists)
+    partial_lists = _normalize_category_partial_lists_for_merger(category_partial_lists)
     if heuristic_ranked_items is not None:
         partial_lists[heuristic_wrapper_name] = list(heuristic_ranked_items)
     return partial_lists
@@ -355,21 +723,28 @@ def merger(
     Inputs:
     - recommendation_list: original input ranking
     - category_partial_lists: successful category-wrapper outputs only
+      accepts either dispatcher keys (e.g. `electronics`) or canonical wrapper
+      keys (e.g. `electronics_agent_wrapper`)
     - diversity_ranked_items: diversity wrapper ranked_items array, when available
     - accuracy_ranked_items: accuracy wrapper ranked_items array, when available
 
     Formulas:
-    - norm(rank, L) = 1 - (rank - 1) / (L - 1)
-    - B(i) = norm(rank of i in recommendation_list, len(recommendation_list))
-    - H_v(i) = norm(rank of i in the heuristic list for variant v, len(heuristic list for v))
-    - C(i) = average normalized score across successful category-wrapper lists containing i,
-      with each category list normalized by its own length
-    - A_v(i) = min(C(i), H_v(i))
-    - S_acc(i) = 0.15 * B(i) + 0.40 * C(i) + 0.25 * H_acc(i) + 0.20 * A_acc(i)
-    - S_div(i) = 0.10 * B(i) + 0.30 * C(i) + 0.45 * H_div(i) + 0.15 * A_div(i)
-    - Tie-breaking:
-      accuracy -> original recommendation order
-      diversity -> diversity heuristic order, then original recommendation order
+    - rank_score(rank) = 1 / log2(rank + 1)
+    - H_v(i) = discounted score from the heuristic ranking for variant v
+    - C_own(i) = discounted score from the item's own category wrapper, when available
+    - C_avg(i) = average discounted score across all category wrappers containing i
+    - C(i) = 0.75 * C_own(i) + 0.25 * C_avg(i), falling back to C_avg(i) when C_own(i) is missing
+    - Accuracy merger:
+      S_acc(i) = 0.70 * H_acc(i) + 0.20 * C(i) + 0.10 * sqrt(H_acc(i) * C(i))
+    - Diversity merger:
+      Rel_div(i) = 0.65 * H_div(i) + 0.35 * C(i)
+      Gain_div(i | S) = 0.70 * avg_hierarchical_distance(i, S) + 0.30 * hierarchical_prefix_novelty(i, S)
+      when S is empty, the prefix-novelty term uses global rarity of category prefixes
+      across the candidate set to make the first pick diversity-aware
+      candidate_set_t = top-m remaining items by Rel_div(i), with m=15 for positions 1-25,
+      m=20 for positions 26-50, and m=30 afterwards
+      S_div(i | S, t) = (1 - lambda_t) * Rel_div(i) + lambda_t * Gain_div(i | S)
+      where lambda_t = 0.22 for positions 1-25, 0.16 for 26-50, and 0.10 afterwards
 
     Returns:
         JSON object string:

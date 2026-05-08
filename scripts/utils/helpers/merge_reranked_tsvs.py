@@ -22,10 +22,10 @@ If `--output` is omitted, the output path is derived from the input filenames:
 
 Run:
   python3 scripts/utils/helpers/merge_reranked_tsvs.py \
-    data/reranked/MALMR_itemknn_user_quartiles_sampled_q1_prompts_v3_..._accuracy_20260501_120000.tsv \
-    data/reranked/MALMR_itemknn_user_quartiles_sampled_q2_prompts_v3_..._accuracy_20260501_120500.tsv \
-    data/reranked/MALMR_itemknn_user_quartiles_sampled_q3_prompts_v3_..._accuracy_20260501_121000.tsv \
-    data/reranked/MALMR_itemknn_user_quartiles_sampled_q4_prompts_v3_..._accuracy_20260501_121500.tsv
+    data/reranked/MALMR_itemknn_user_quartiles_sampled_q1_prompts_v2_..._accuracy_20260501_120000.tsv \
+    data/reranked/MALMR_itemknn_user_quartiles_sampled_q2_prompts_v2_..._accuracy_20260501_120500.tsv \
+    data/reranked/MALMR_itemknn_user_quartiles_sampled_q3_prompts_v2_..._accuracy_20260501_121000.tsv \
+    data/reranked/MALMR_itemknn_user_quartiles_sampled_q4_prompts_v2_..._accuracy_20260501_121500.tsv
 """
 
 from __future__ import annotations

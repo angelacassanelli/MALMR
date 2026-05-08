@@ -70,7 +70,7 @@ ENABLE_INPUT_FALLBACK = False
 ORCHESTRATOR_MAX_REQUEST_RETRIES = 7
 TRANSIENT_RETRY_BACKOFF_BASE_S = 5
 TRANSIENT_RETRY_BACKOFF_CAP_S = 60
-DEFAULT_PROMPTS_FILE = "prompts_v3.yaml"
+DEFAULT_PROMPTS_FILE = "prompts_v2.yaml"
 OUTPUT_VARIANTS = ("diversity", "accuracy")
 MERGE_TOOL_NAME = "merger"
 HEURISTIC_WRAPPER_BY_VARIANT = {
@@ -838,7 +838,7 @@ def main():
 
         METHOD=itemknn
         USERS_FILE=user_quartiles_sampled_q1.tsv
-        PROMPTS_FILE=prompts_v3.yaml
+        PROMPTS_FILE=prompts_v2.yaml
         nohup python3 -u ./scripts/slm_reranker/slm_reranker.py \
           --recommendation-method "$METHOD" \
           --users-file "$USERS_FILE" \
@@ -862,7 +862,7 @@ def main():
     parser.add_argument("--recommendation-method", type=str, required=True,
                         help="Recommendations method (itemknn|userknn).")
     parser.add_argument("--users-file", required=True,
-                        help="User file name. Resolved relative to users_path in config.")
+                        help="User file name. Resolved relative to users_file_path in config.")
     parser.add_argument(
         "--prompts-file",
         default=DEFAULT_PROMPTS_FILE,
