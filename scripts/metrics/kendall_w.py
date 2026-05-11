@@ -56,6 +56,7 @@ DATA_BASELINES_RERANKED = DATA_BASELINES / "reranked"
 DATA_METRICS = Path("data/metrics/kendall_w")
 
 DEFAULT_TOPKS = [25, 50, 100]
+MAX_EVAL_ITEMS = 100
 METHODS = ["itemknn", "userknn"]
 
 BASE_RECOMMENDER_BY_METHOD = {
@@ -126,8 +127,10 @@ BASELINE_CANDIDATES_BY_METHOD = {
     },
 }
 
-ACCURACY_GROUP_LABEL = "base+MALMR_accuracy+MMR+Random+RxQuAD+xQuAD"
-DIVERSITY_GROUP_LABEL = "base+MALMR_diversity+MMR+Random+RxQuAD+xQuAD"
+ADDITIONAL_RECOMMENDER_PATHS = {
+    "ItemKNN_200": DATA_RECOMMENDATIONS / "ItemKNN_200.tsv",
+    "UserKNN_200": DATA_RECOMMENDATIONS / "UserKNN_200.tsv",
+}
 
 
 def mean_or_none(values: Sequence[float]) -> float | None:
@@ -237,6 +240,18 @@ def filter_rankings_to_users(rankings: Dict[str, List[str]], users: set[str]) ->
     return {user: rankings[user] for user in users if user in rankings}
 
 
+def truncate_rankings(
+    rankings: Dict[str, Sequence[str]],
+    *,
+    limit: int = MAX_EVAL_ITEMS,
+) -> Dict[str, List[str]]:
+    return {user: list(items[:limit]) for user, items in rankings.items()}
+
+
+def build_group_label(variant_label: str, additional_labels: Sequence[str]) -> str:
+    return "+".join(["base", variant_label, "MMR", "Random", "RxQuAD", "xQuAD", *additional_labels])
+
+
 def induce_order(selected_items: Sequence[str], ranking: Sequence[str]) -> List[str] | None:
     ranking_positions = {item: idx for idx, item in enumerate(ranking)}
     if any(item not in ranking_positions for item in selected_items):
@@ -324,9 +339,9 @@ def main() -> None:
     users_file_path = resolve_users_file_path(args.users_file)
     malmr_accuracy_path = resolve_existing_path(args.malmr_accuracy)
     malmr_diversity_path = resolve_existing_path(args.malmr_diversity)
-    topks = sorted({top_k for top_k in args.topk if top_k > 1})
+    topks = sorted({top_k for top_k in args.topk if 1 < top_k <= MAX_EVAL_ITEMS})
     if not topks:
-        raise ValueError("At least one top-k value greater than 1 is required for Kendall W.")
+        raise ValueError(f"At least one top-k value between 2 and {MAX_EVAL_ITEMS} is required for Kendall W.")
 
     base_recommender_path = BASE_RECOMMENDER_BY_METHOD[method]
     if not base_recommender_path.exists():
@@ -345,15 +360,26 @@ def main() -> None:
             raise FileNotFoundError(
                 f"Missing baseline file for {method}/{label}. Checked: {', '.join(str(path) for path in candidates)}"
             )
-        baseline_rank = order_rankings(load_rankings(baseline_path, users))
+        baseline_rank = truncate_rankings(order_rankings(load_rankings(baseline_path, users)))
         available_baselines.append((label, baseline_path, baseline_rank))
 
-    base_rank = order_rankings(load_rankings(base_recommender_path, users))
-    malmr_accuracy_rank = order_rankings(load_rankings(malmr_accuracy_path, users))
-    malmr_diversity_rank = order_rankings(load_rankings(malmr_diversity_path, users))
+    additional_recommenders: List[Tuple[str, Path, Dict[str, List[str]]]] = []
+    for label, path in ADDITIONAL_RECOMMENDER_PATHS.items():
+        if path == base_recommender_path:
+            continue
+        if not path.exists():
+            raise FileNotFoundError(f"Missing recommender file: {path}")
+        additional_rank = truncate_rankings(order_rankings(load_rankings(path, users)))
+        additional_recommenders.append((label, path, additional_rank))
+
+    base_rank = truncate_rankings(order_rankings(load_rankings(base_recommender_path, users)))
+    malmr_accuracy_rank = truncate_rankings(order_rankings(load_rankings(malmr_accuracy_path, users)))
+    malmr_diversity_rank = truncate_rankings(order_rankings(load_rankings(malmr_diversity_path, users)))
 
     baseline_rankings = [ranking for _, _, ranking in available_baselines]
-    compared_rankings = [malmr_accuracy_rank, malmr_diversity_rank, *baseline_rankings]
+    additional_rankings = [ranking for _, _, ranking in additional_recommenders]
+    additional_labels = [label for label, _, _ in additional_recommenders]
+    compared_rankings = [malmr_accuracy_rank, malmr_diversity_rank, *baseline_rankings, *additional_rankings]
 
     common_users = set(users) & set(base_rank.keys())
     for ranking in compared_rankings:
@@ -362,19 +388,27 @@ def main() -> None:
         raise ValueError("No common users available across the base recommender, MALMR files, and the 4 baselines.")
 
     filtered_base_rank = filter_rankings_to_users(base_rank, common_users)
-    filtered_compared_rankings = [filter_rankings_to_users(ranking, common_users) for ranking in compared_rankings]
-
     filtered_malmr_accuracy_rank = filter_rankings_to_users(malmr_accuracy_rank, common_users)
     filtered_malmr_diversity_rank = filter_rankings_to_users(malmr_diversity_rank, common_users)
     filtered_baseline_rankings = [
         filter_rankings_to_users(ranking, common_users)
         for ranking in baseline_rankings
     ]
+    filtered_additional_rankings = [
+        filter_rankings_to_users(ranking, common_users)
+        for ranking in additional_rankings
+    ]
 
     output_rows: List[Tuple[str, List[str]]] = []
     for label, group_rankings in [
-        (ACCURACY_GROUP_LABEL, [filtered_malmr_accuracy_rank, *filtered_baseline_rankings]),
-        (DIVERSITY_GROUP_LABEL, [filtered_malmr_diversity_rank, *filtered_baseline_rankings]),
+        (
+            build_group_label("MALMR_accuracy", additional_labels),
+            [filtered_malmr_accuracy_rank, *filtered_baseline_rankings, *filtered_additional_rankings],
+        ),
+        (
+            build_group_label("MALMR_diversity", additional_labels),
+            [filtered_malmr_diversity_rank, *filtered_baseline_rankings, *filtered_additional_rankings],
+        ),
     ]:
         row_values: List[str] = []
         for top_k in topks:

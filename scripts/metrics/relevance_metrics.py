@@ -54,6 +54,7 @@ TEST_RATINGS = DATA_RECOMMENDATIONS / "user_item_ratings_test.tsv"
 
 DEFAULT_TOPKS = [25, 50, 100]
 DEFAULT_RELEVANCE_THRESHOLD = 4.0
+MAX_EVAL_ITEMS = 100
 METHODS = ["itemknn", "userknn"]
 METRIC_NAMES = ["precision", "recall", "hit_ratio", "ndcg"]
 
@@ -118,6 +119,11 @@ BASELINE_CANDIDATES_BY_METHOD = {
             DATA_BASELINES / "UserKNN_xQuAD_200.tsv",
         ],
     },
+}
+
+ADDITIONAL_RECOMMENDER_PATHS = {
+    "ItemKNN_200": DATA_RECOMMENDATIONS / "ItemKNN_200.tsv",
+    "UserKNN_200": DATA_RECOMMENDATIONS / "UserKNN_200.tsv",
 }
 
 
@@ -233,6 +239,14 @@ def order_rankings(rankings: Dict[str, List[Tuple[str, float]]]) -> Dict[str, Li
 
 def filter_rankings_to_users(rankings: Dict[str, List[str]], users: set[str]) -> Dict[str, List[str]]:
     return {user: rankings[user] for user in users if user in rankings}
+
+
+def truncate_rankings(
+    rankings: Dict[str, Sequence[str]],
+    *,
+    limit: int = MAX_EVAL_ITEMS,
+) -> Dict[str, List[str]]:
+    return {user: list(items[:limit]) for user, items in rankings.items()}
 
 
 def load_relevant_items(
@@ -396,9 +410,9 @@ def main() -> None:
     malmr_accuracy_path = resolve_existing_path(args.malmr_accuracy)
     malmr_diversity_path = resolve_existing_path(args.malmr_diversity)
     ratings_file_path = resolve_existing_path(args.ratings_file)
-    topks = sorted({top_k for top_k in args.topk if top_k > 0})
+    topks = sorted({top_k for top_k in args.topk if 0 < top_k <= MAX_EVAL_ITEMS})
     if not topks:
-        raise ValueError("At least one positive top-k value is required.")
+        raise ValueError(f"At least one positive top-k value up to {MAX_EVAL_ITEMS} is required.")
 
     DATA_METRICS.mkdir(parents=True, exist_ok=True)
 
@@ -413,11 +427,18 @@ def main() -> None:
             raise FileNotFoundError(
                 f"Missing baseline file for {method}/{label}. Checked: {', '.join(str(path) for path in candidates)}"
             )
-        baseline_rank = order_rankings(load_rankings(baseline_path, users))
+        baseline_rank = truncate_rankings(order_rankings(load_rankings(baseline_path, users)))
         available_baselines.append((label, baseline_path, baseline_rank))
 
-    malmr_accuracy_rank = order_rankings(load_rankings(malmr_accuracy_path, users))
-    malmr_diversity_rank = order_rankings(load_rankings(malmr_diversity_path, users))
+    additional_recommenders: List[Tuple[str, Path, Dict[str, List[str]]]] = []
+    for label, path in ADDITIONAL_RECOMMENDER_PATHS.items():
+        if not path.exists():
+            raise FileNotFoundError(f"Missing recommender file: {path}")
+        additional_rank = truncate_rankings(order_rankings(load_rankings(path, users)))
+        additional_recommenders.append((label, path, additional_rank))
+
+    malmr_accuracy_rank = truncate_rankings(order_rankings(load_rankings(malmr_accuracy_path, users)))
+    malmr_diversity_rank = truncate_rankings(order_rankings(load_rankings(malmr_diversity_path, users)))
     relevant_by_user = load_relevant_items(
         ratings_file_path,
         users_filter=users,
@@ -428,6 +449,7 @@ def main() -> None:
         ("MALMR_accuracy", malmr_accuracy_rank),
         ("MALMR_diversity", malmr_diversity_rank),
         *[(label, ranking) for label, _, ranking in available_baselines],
+        *[(label, ranking) for label, _, ranking in additional_recommenders],
     ]
 
     common_users = set(users) & set(relevant_by_user.keys())

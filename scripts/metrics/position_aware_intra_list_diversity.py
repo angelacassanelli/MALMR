@@ -53,6 +53,7 @@ ITEM_CATEGORY_MAPPING = DATA_PROCESSED / "item_category_mapping.json"
 ITEM_METADATA = DATA_PROCESSED / "item_metadata.jsonl"
 
 DEFAULT_TOPKS = [25, 50, 100]
+MAX_EVAL_ITEMS = 100
 METHODS = ["itemknn", "userknn"]
 
 BASELINE_CANDIDATES_BY_METHOD = {
@@ -116,6 +117,11 @@ BASELINE_CANDIDATES_BY_METHOD = {
             DATA_BASELINES / "UserKNN_xQuAD_200.tsv",
         ],
     },
+}
+
+ADDITIONAL_RECOMMENDER_PATHS = {
+    "ItemKNN_200": DATA_RECOMMENDATIONS / "ItemKNN_200.tsv",
+    "UserKNN_200": DATA_RECOMMENDATIONS / "UserKNN_200.tsv",
 }
 
 
@@ -303,6 +309,14 @@ def filter_rankings_to_users(rankings: Dict[str, List[str]], users: set[str]) ->
     return {user: rankings[user] for user in users if user in rankings}
 
 
+def truncate_rankings(
+    rankings: Dict[str, Sequence[str]],
+    *,
+    limit: int = MAX_EVAL_ITEMS,
+) -> Dict[str, List[str]]:
+    return {user: list(items[:limit]) for user, items in rankings.items()}
+
+
 def load_top_categories(path: Path) -> Dict[str, str]:
     if not path.exists():
         raise FileNotFoundError(f"Missing item_category_mapping: {path}")
@@ -386,9 +400,9 @@ def main() -> None:
     users_file_path = resolve_users_file_path(args.users_file)
     malmr_accuracy_path = resolve_existing_path(args.malmr_accuracy)
     malmr_diversity_path = resolve_existing_path(args.malmr_diversity)
-    topks = sorted({top_k for top_k in args.topk if top_k > 1})
+    topks = sorted({top_k for top_k in args.topk if 1 < top_k <= MAX_EVAL_ITEMS})
     if not topks:
-        raise ValueError("At least one top-k value greater than 1 is required for PA-ILD.")
+        raise ValueError(f"At least one top-k value between 2 and {MAX_EVAL_ITEMS} is required for PA-ILD.")
 
     DATA_METRICS.mkdir(parents=True, exist_ok=True)
 
@@ -405,16 +419,24 @@ def main() -> None:
             raise FileNotFoundError(
                 f"Missing baseline file for {method}/{label}. Checked: {', '.join(str(path) for path in candidates)}"
             )
-        baseline_rank = order_rankings(load_rankings(baseline_path, users))
+        baseline_rank = truncate_rankings(order_rankings(load_rankings(baseline_path, users)))
         available_baselines.append((label, baseline_path, baseline_rank))
 
-    malmr_accuracy_rank = order_rankings(load_rankings(malmr_accuracy_path, users))
-    malmr_diversity_rank = order_rankings(load_rankings(malmr_diversity_path, users))
+    additional_recommenders: List[Tuple[str, Path, Dict[str, List[str]]]] = []
+    for label, path in ADDITIONAL_RECOMMENDER_PATHS.items():
+        if not path.exists():
+            raise FileNotFoundError(f"Missing recommender file: {path}")
+        additional_rank = truncate_rankings(order_rankings(load_rankings(path, users)))
+        additional_recommenders.append((label, path, additional_rank))
+
+    malmr_accuracy_rank = truncate_rankings(order_rankings(load_rankings(malmr_accuracy_path, users)))
+    malmr_diversity_rank = truncate_rankings(order_rankings(load_rankings(malmr_diversity_path, users)))
 
     compared_rankings: List[Tuple[str, Dict[str, List[str]]]] = [
         ("MALMR_accuracy", malmr_accuracy_rank),
         ("MALMR_diversity", malmr_diversity_rank),
         *[(label, ranking) for label, _, ranking in available_baselines],
+        *[(label, ranking) for label, _, ranking in additional_recommenders],
     ]
 
     common_users = set(users)
