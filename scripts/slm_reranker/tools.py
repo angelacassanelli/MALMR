@@ -28,9 +28,12 @@ HEURISTIC_WRAPPER_BY_VARIANT = {
     "accuracy": "accuracy_agent_wrapper",
 }
 MERGER_CATEGORY_HOME_SHARE = 0.75
-ACCURACY_HEURISTIC_SHARE = 0.70
-ACCURACY_CATEGORY_SHARE = 0.20
-ACCURACY_AGREEMENT_SHARE = 0.10
+ACCURACY_BASE_SHARE = 0.55
+ACCURACY_HEURISTIC_SHARE = 0.25
+ACCURACY_BASE_HEURISTIC_AGREEMENT_SHARE = 0.10
+ACCURACY_BASE_CATEGORY_AGREEMENT_SHARE = 0.10
+ACCURACY_CATEGORY_HOME_ONLY_SHARE = 0.85
+ACCURACY_CATEGORY_FALLBACK_AVG_SHARE = 0.50
 DIVERSITY_RELEVANCE_HEURISTIC_SHARE = 0.65
 DIVERSITY_RELEVANCE_CATEGORY_SHARE = 0.35
 DIVERSITY_GAIN_DISTANCE_SHARE = 0.70
@@ -496,8 +499,9 @@ def _merge_accuracy_list(
     *,
     heuristic_wrapper_name: str,
 ) -> list[str]:
-    """Build the accuracy-focused ranking from category relevance plus accuracy heuristic."""
+    """Build the accuracy-focused ranking from the base order plus specialist support."""
     base_positions = {item: idx for idx, item in enumerate(recommendation_list)}
+    base_scores = _build_discounted_rank_scores(recommendation_list)
     heuristic_ranked_list = partial_lists.get(heuristic_wrapper_name, [])
     heuristic_scores = _build_discounted_rank_scores(heuristic_ranked_list)
     heuristic_positions = {item: idx for idx, item in enumerate(heuristic_ranked_list)}
@@ -507,29 +511,62 @@ def _merge_accuracy_list(
         for wrapper_name, ranked_list in partial_lists.items()
         if wrapper_name not in HEURISTIC_WRAPPER_NAMES
     }
-    category_signal_by_item, own_category_score_by_item, _ = _build_category_signal_by_item(
+    _, own_category_score_by_item, _ = _build_category_signal_by_item(
         recommendation_list,
         category_partial_lists,
     )
 
+    category_scores_by_wrapper = {
+        wrapper_name: _build_discounted_rank_scores(ranked_list)
+        for wrapper_name, ranked_list in _normalize_category_partial_lists_for_merger(category_partial_lists).items()
+    }
+    home_categories = _get_item_home_categories(recommendation_list)
+
+    category_signal_by_item = {}
+    for item_id in recommendation_list:
+        support_scores = [
+            scores[item_id]
+            for scores in category_scores_by_wrapper.values()
+            if item_id in scores
+        ]
+        avg_support_score = _mean_or_zero(support_scores)
+        home_category = home_categories.get(item_id)
+        home_wrapper_name = f"{home_category}_agent_wrapper" if home_category else None
+        own_category_score = 0.0
+        if home_wrapper_name is not None:
+            own_category_score = category_scores_by_wrapper.get(home_wrapper_name, {}).get(item_id, 0.0)
+
+        if own_category_score > 0.0:
+            category_signal = (
+                ACCURACY_CATEGORY_HOME_ONLY_SHARE * own_category_score
+                + (1.0 - ACCURACY_CATEGORY_HOME_ONLY_SHARE) * avg_support_score
+            )
+        else:
+            category_signal = ACCURACY_CATEGORY_FALLBACK_AVG_SHARE * avg_support_score
+
+        category_signal_by_item[item_id] = category_signal
+
     merged_ranking = []
     for item_id in recommendation_list:
-        heuristic_score = heuristic_scores.get(item_id, 0.0)
+        base_score = base_scores.get(item_id, 0.0)
+        heuristic_score = heuristic_scores.get(item_id, base_score)
         category_score = category_signal_by_item.get(item_id, 0.0)
-        agreement_score = math.sqrt(max(heuristic_score * category_score, 0.0))
+        base_heuristic_agreement_score = math.sqrt(max(base_score * heuristic_score, 0.0))
+        base_category_agreement_score = math.sqrt(max(base_score * category_score, 0.0))
         final_score = (
-            ACCURACY_HEURISTIC_SHARE * heuristic_score
-            + ACCURACY_CATEGORY_SHARE * category_score
-            + ACCURACY_AGREEMENT_SHARE * agreement_score
+            ACCURACY_BASE_SHARE * base_score
+            + ACCURACY_HEURISTIC_SHARE * heuristic_score
+            + ACCURACY_BASE_HEURISTIC_AGREEMENT_SHARE * base_heuristic_agreement_score
+            + ACCURACY_BASE_CATEGORY_AGREEMENT_SHARE * base_category_agreement_score
         )
         merged_ranking.append((item_id, final_score))
 
     merged_ranking.sort(
         key=lambda entry: (
             -entry[1],
+            base_positions.get(entry[0], float("inf")),
             heuristic_positions.get(entry[0], float("inf")),
             -own_category_score_by_item.get(entry[0], 0.0),
-            base_positions.get(entry[0], float("inf")),
         )
     )
     merged_items = [item_id for item_id, _ in merged_ranking]
@@ -710,6 +747,24 @@ def _build_merger_partial_lists(
     return partial_lists
 
 
+def build_accuracy_ranking_from_specialists(
+    recommendation_list: list[str],
+    category_partial_lists: dict[str, list[str]],
+    accuracy_ranked_items: list[str] | None = None,
+) -> list[str]:
+    """Public helper used by offline evaluators to reproduce the live accuracy merger."""
+    accuracy_partial_lists = _build_merger_partial_lists(
+        category_partial_lists,
+        heuristic_wrapper_name=HEURISTIC_WRAPPER_BY_VARIANT["accuracy"],
+        heuristic_ranked_items=accuracy_ranked_items,
+    )
+    return _merge_accuracy_list(
+        recommendation_list,
+        accuracy_partial_lists,
+        heuristic_wrapper_name=HEURISTIC_WRAPPER_BY_VARIANT["accuracy"],
+    )
+
+
 @tool
 def merger(
     recommendation_list: list[str],
@@ -735,7 +790,10 @@ def merger(
     - C_avg(i) = average discounted score across all category wrappers containing i
     - C(i) = 0.75 * C_own(i) + 0.25 * C_avg(i), falling back to C_avg(i) when C_own(i) is missing
     - Accuracy merger:
-      S_acc(i) = 0.70 * H_acc(i) + 0.20 * C(i) + 0.10 * sqrt(H_acc(i) * C(i))
+      B(i) = discounted score from the input ranking
+      H_acc(i) = discounted score from the accuracy ranking, falling back to B(i) when missing
+      C_acc(i) = 0.85 * C_own(i) + 0.15 * C_avg(i), falling back to 0.50 * C_avg(i) when C_own(i) is missing
+      S_acc(i) = 0.55 * B(i) + 0.25 * H_acc(i) + 0.10 * sqrt(B(i) * H_acc(i)) + 0.10 * sqrt(B(i) * C_acc(i))
     - Diversity merger:
       Rel_div(i) = 0.65 * H_div(i) + 0.35 * C(i)
       Gain_div(i | S) = 0.70 * avg_hierarchical_distance(i, S) + 0.30 * hierarchical_prefix_novelty(i, S)
