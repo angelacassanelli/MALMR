@@ -1,6 +1,0 @@
-user_id	entity_name	error_family	error_label	related_entity	count
-AGR6G3AEGIGSX5DZXFWUMKZDBP5A	orchestrator	endpoint	server_5xx	-	7
-AGR6G3AEGIGSX5DZXFWUMKZDBP5A	orchestrator	runtime	missing_output_no_fallback	accuracy	1
-AGR6G3AEGIGSX5DZXFWUMKZDBP5A	orchestrator	runtime	missing_output_no_fallback	diversity	1
-AGR6G3AEGIGSX5DZXFWUMKZDBP5A	orchestrator	runtime	unhandled_HfHubHTTPError	-	1
-AHNFJIZMYKR23QFUBAU4ZSYGDLHA	orchestrator	endpoint	server_5xx	-	3

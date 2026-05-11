@@ -1,7 +1,0 @@
-user_id	entity_name	error_family	error_label	related_entity	count
-AGR6G3AEGIGSX5DZXFWUMKZDBP5A	clothing_shoes_and_jewellery_agent_wrapper	response	duplicate_item	-	1
-AGR6G3AEGIGSX5DZXFWUMKZDBP5A	clothing_shoes_and_jewellery_agent_wrapper	response	missing_item	-	1
-AGR6G3AEGIGSX5DZXFWUMKZDBP5A	health_and_household_agent_wrapper	response	missing_item	-	1
-AGR6G3AEGIGSX5DZXFWUMKZDBP5A	health_and_household_agent_wrapper	response	new_item	-	1
-AGR6G3AEGIGSX5DZXFWUMKZDBP5A	home_and_kitchen_agent_wrapper	response	missing_item	-	1
-AGR6G3AEGIGSX5DZXFWUMKZDBP5A	home_and_kitchen_agent_wrapper	response	new_item	-	1
