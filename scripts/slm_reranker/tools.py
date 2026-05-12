@@ -27,15 +27,20 @@ HEURISTIC_WRAPPER_BY_VARIANT = {
     "diversity": "diversity_agent_wrapper",
     "accuracy": "accuracy_agent_wrapper",
 }
-MERGER_CATEGORY_HOME_SHARE = 0.75
-ACCURACY_BASE_SHARE = 0.55
-ACCURACY_HEURISTIC_SHARE = 0.25
-ACCURACY_BASE_HEURISTIC_AGREEMENT_SHARE = 0.10
-ACCURACY_BASE_CATEGORY_AGREEMENT_SHARE = 0.10
-ACCURACY_CATEGORY_HOME_ONLY_SHARE = 0.85
-ACCURACY_CATEGORY_FALLBACK_AVG_SHARE = 0.50
-DIVERSITY_RELEVANCE_HEURISTIC_SHARE = 0.65
-DIVERSITY_RELEVANCE_CATEGORY_SHARE = 0.35
+MERGER_CATEGORY_HOME_SHARE = 0.80
+CATEGORY_CROSS_SIGNAL_MAX_SHARE = 0.70
+CATEGORY_TOP10_CROSS_SIGNAL_PENALTY = 0.25
+ACCURACY_BASE_SHARE = 0.05
+ACCURACY_HEURISTIC_SHARE = 0.60
+ACCURACY_HEURISTIC_CATEGORY_AGREEMENT_SHARE = 0.25
+ACCURACY_CATEGORY_SHARE = 0.10
+ACCURACY_CATEGORY_HOME_ONLY_SHARE = 0.90
+ACCURACY_CATEGORY_CROSS_SHARE = 0.10
+ACCURACY_CATEGORY_FALLBACK_CROSS_SHARE = 0.60
+DIVERSITY_RELEVANCE_BASE_SHARE = 0.10
+DIVERSITY_RELEVANCE_HEURISTIC_SHARE = 0.55
+DIVERSITY_RELEVANCE_CATEGORY_SHARE = 0.20
+DIVERSITY_RELEVANCE_HEURISTIC_CATEGORY_AGREEMENT_SHARE = 0.15
 DIVERSITY_GAIN_DISTANCE_SHARE = 0.70
 DIVERSITY_GAIN_COVERAGE_SHARE = 0.30
 HIERARCHY_LEVELS = (1, 2, 3)
@@ -409,6 +414,26 @@ def _mean_or_zero(values: list[float]) -> float:
     return sum(values) / len(values)
 
 
+def _cross_category_signal(
+    cross_scores: list[float],
+    *,
+    is_top10_item: bool,
+) -> float:
+    """Build a cautious cross-category signal and downweight top-10 broadcast effects."""
+    if not cross_scores:
+        return 0.0
+
+    cross_avg = _mean_or_zero(cross_scores)
+    cross_max = max(cross_scores)
+    cross_signal = (
+        CATEGORY_CROSS_SIGNAL_MAX_SHARE * cross_max
+        + (1.0 - CATEGORY_CROSS_SIGNAL_MAX_SHARE) * cross_avg
+    )
+    if is_top10_item:
+        cross_signal *= CATEGORY_TOP10_CROSS_SIGNAL_PENALTY
+    return cross_signal
+
+
 def _path_prefix(path: tuple[str, ...] | None, level: int) -> tuple[str, ...] | None:
     """Return the category path prefix up to the requested hierarchy level."""
     if not path:
@@ -459,33 +484,44 @@ def _build_category_signal_by_item(
         for wrapper_name, ranked_list in category_partial_lists.items()
     }
     home_categories = _get_item_home_categories(recommendation_list)
+    top10_items = set(recommendation_list[:10])
 
     signal_by_item = {}
     own_category_score_by_item = {}
     category_support_count_by_item = {}
 
     for item_id in recommendation_list:
-        support_scores = [
-            scores[item_id]
-            for scores in category_scores_by_wrapper.values()
-            if item_id in scores
-        ]
-        avg_support_score = _mean_or_zero(support_scores)
-        category_support_count_by_item[item_id] = len(support_scores)
-
         home_category = home_categories.get(item_id)
         home_wrapper_name = f"{home_category}_agent_wrapper" if home_category else None
         own_category_score = 0.0
         if home_wrapper_name is not None:
             own_category_score = category_scores_by_wrapper.get(home_wrapper_name, {}).get(item_id, 0.0)
 
-        if own_category_score > 0.0:
+        support_scores = [
+            scores[item_id]
+            for scores in category_scores_by_wrapper.values()
+            if item_id in scores
+        ]
+        cross_scores = [
+            scores[item_id]
+            for wrapper_name, scores in category_scores_by_wrapper.items()
+            if wrapper_name != home_wrapper_name and item_id in scores
+        ]
+        category_support_count_by_item[item_id] = len(support_scores)
+        cross_signal = _cross_category_signal(
+            cross_scores,
+            is_top10_item=item_id in top10_items,
+        )
+
+        if own_category_score > 0.0 and cross_signal > 0.0:
             category_signal = (
                 MERGER_CATEGORY_HOME_SHARE * own_category_score
-                + (1.0 - MERGER_CATEGORY_HOME_SHARE) * avg_support_score
+                + (1.0 - MERGER_CATEGORY_HOME_SHARE) * cross_signal
             )
+        elif own_category_score > 0.0:
+            category_signal = own_category_score
         else:
-            category_signal = avg_support_score
+            category_signal = cross_signal
 
         signal_by_item[item_id] = category_signal
         own_category_score_by_item[item_id] = own_category_score
@@ -505,6 +541,7 @@ def _merge_accuracy_list(
     heuristic_ranked_list = partial_lists.get(heuristic_wrapper_name, [])
     heuristic_scores = _build_discounted_rank_scores(heuristic_ranked_list)
     heuristic_positions = {item: idx for idx, item in enumerate(heuristic_ranked_list)}
+    top10_items = set(recommendation_list[:10])
 
     category_partial_lists = {
         wrapper_name: ranked_list
@@ -524,25 +561,31 @@ def _merge_accuracy_list(
 
     category_signal_by_item = {}
     for item_id in recommendation_list:
-        support_scores = [
-            scores[item_id]
-            for scores in category_scores_by_wrapper.values()
-            if item_id in scores
-        ]
-        avg_support_score = _mean_or_zero(support_scores)
         home_category = home_categories.get(item_id)
         home_wrapper_name = f"{home_category}_agent_wrapper" if home_category else None
         own_category_score = 0.0
         if home_wrapper_name is not None:
             own_category_score = category_scores_by_wrapper.get(home_wrapper_name, {}).get(item_id, 0.0)
 
-        if own_category_score > 0.0:
+        cross_scores = [
+            scores[item_id]
+            for wrapper_name, scores in category_scores_by_wrapper.items()
+            if wrapper_name != home_wrapper_name and item_id in scores
+        ]
+        cross_signal = _cross_category_signal(
+            cross_scores,
+            is_top10_item=item_id in top10_items,
+        )
+
+        if own_category_score > 0.0 and cross_signal > 0.0:
             category_signal = (
                 ACCURACY_CATEGORY_HOME_ONLY_SHARE * own_category_score
-                + (1.0 - ACCURACY_CATEGORY_HOME_ONLY_SHARE) * avg_support_score
+                + ACCURACY_CATEGORY_CROSS_SHARE * cross_signal
             )
+        elif own_category_score > 0.0:
+            category_signal = own_category_score
         else:
-            category_signal = ACCURACY_CATEGORY_FALLBACK_AVG_SHARE * avg_support_score
+            category_signal = ACCURACY_CATEGORY_FALLBACK_CROSS_SHARE * cross_signal
 
         category_signal_by_item[item_id] = category_signal
 
@@ -551,22 +594,21 @@ def _merge_accuracy_list(
         base_score = base_scores.get(item_id, 0.0)
         heuristic_score = heuristic_scores.get(item_id, base_score)
         category_score = category_signal_by_item.get(item_id, 0.0)
-        base_heuristic_agreement_score = math.sqrt(max(base_score * heuristic_score, 0.0))
-        base_category_agreement_score = math.sqrt(max(base_score * category_score, 0.0))
+        heuristic_category_agreement_score = math.sqrt(max(heuristic_score * category_score, 0.0))
         final_score = (
-            ACCURACY_BASE_SHARE * base_score
-            + ACCURACY_HEURISTIC_SHARE * heuristic_score
-            + ACCURACY_BASE_HEURISTIC_AGREEMENT_SHARE * base_heuristic_agreement_score
-            + ACCURACY_BASE_CATEGORY_AGREEMENT_SHARE * base_category_agreement_score
+            ACCURACY_HEURISTIC_SHARE * heuristic_score
+            + ACCURACY_HEURISTIC_CATEGORY_AGREEMENT_SHARE * heuristic_category_agreement_score
+            + ACCURACY_CATEGORY_SHARE * category_score
+            + ACCURACY_BASE_SHARE * base_score
         )
         merged_ranking.append((item_id, final_score))
 
     merged_ranking.sort(
         key=lambda entry: (
             -entry[1],
-            base_positions.get(entry[0], float("inf")),
             heuristic_positions.get(entry[0], float("inf")),
             -own_category_score_by_item.get(entry[0], 0.0),
+            base_positions.get(entry[0], float("inf")),
         )
     )
     merged_items = [item_id for item_id, _ in merged_ranking]
@@ -576,19 +618,19 @@ def _merge_accuracy_list(
 def _diversity_lambda(position: int) -> float:
     """Use conservative diversity pressure to protect accuracy on the diversity list."""
     if position <= 25:
-        return 0.22
+        return 0.24
     if position <= 50:
-        return 0.16
+        return 0.17
     return 0.10
 
 
 def _diversity_candidate_pool_size(position: int) -> int:
     """Restrict diversification to the most relevant remaining items at each position."""
     if position <= 25:
-        return 15
+        return 18
     if position <= 50:
-        return 20
-    return 30
+        return 24
+    return 36
 
 
 def _compute_diversity_gain(
@@ -643,6 +685,7 @@ def _merge_diversity_list(
 ) -> list[str]:
     """Build the diversity-focused ranking with greedy list-wise selection."""
     base_positions = {item: idx for idx, item in enumerate(recommendation_list)}
+    base_scores = _build_discounted_rank_scores(recommendation_list)
     heuristic_ranked_list = partial_lists.get(heuristic_wrapper_name, [])
     heuristic_scores = _build_discounted_rank_scores(heuristic_ranked_list)
     heuristic_positions = {item: idx for idx, item in enumerate(heuristic_ranked_list)}
@@ -679,8 +722,17 @@ def _merge_diversity_list(
             remaining_items,
             key=lambda item_id: (
                 -(
-                    DIVERSITY_RELEVANCE_HEURISTIC_SHARE * heuristic_scores.get(item_id, 0.0)
+                    DIVERSITY_RELEVANCE_HEURISTIC_SHARE * heuristic_scores.get(item_id, base_scores.get(item_id, 0.0))
                     + DIVERSITY_RELEVANCE_CATEGORY_SHARE * category_signal_by_item.get(item_id, 0.0)
+                    + DIVERSITY_RELEVANCE_HEURISTIC_CATEGORY_AGREEMENT_SHARE
+                    * math.sqrt(
+                        max(
+                            heuristic_scores.get(item_id, base_scores.get(item_id, 0.0))
+                            * category_signal_by_item.get(item_id, 0.0),
+                            0.0,
+                        )
+                    )
+                    + DIVERSITY_RELEVANCE_BASE_SHARE * base_scores.get(item_id, 0.0)
                 ),
                 heuristic_positions.get(item_id, float("inf")),
                 -own_category_score_by_item.get(item_id, 0.0),
@@ -690,11 +742,14 @@ def _merge_diversity_list(
         candidate_items = relevance_sorted_items[:candidate_pool_size]
 
         for item_id in candidate_items:
-            heuristic_score = heuristic_scores.get(item_id, 0.0)
+            heuristic_score = heuristic_scores.get(item_id, base_scores.get(item_id, 0.0))
             category_score = category_signal_by_item.get(item_id, 0.0)
+            heuristic_category_agreement_score = math.sqrt(max(heuristic_score * category_score, 0.0))
             relevance_score = (
                 DIVERSITY_RELEVANCE_HEURISTIC_SHARE * heuristic_score
                 + DIVERSITY_RELEVANCE_CATEGORY_SHARE * category_score
+                + DIVERSITY_RELEVANCE_HEURISTIC_CATEGORY_AGREEMENT_SHARE * heuristic_category_agreement_score
+                + DIVERSITY_RELEVANCE_BASE_SHARE * base_scores.get(item_id, 0.0)
             )
             diversity_gain = _compute_diversity_gain(
                 item_path=category_paths_by_item.get(item_id),
@@ -787,22 +842,27 @@ def merger(
     - rank_score(rank) = 1 / log2(rank + 1)
     - H_v(i) = discounted score from the heuristic ranking for variant v
     - C_own(i) = discounted score from the item's own category wrapper, when available
-    - C_avg(i) = average discounted score across all category wrappers containing i
-    - C(i) = 0.75 * C_own(i) + 0.25 * C_avg(i), falling back to C_avg(i) when C_own(i) is missing
+    - C_cross(i) = cautious cross-category signal from non-home wrappers only,
+      using 0.70 * max + 0.30 * average and downweighting top-10 broadcast effects
+    - C(i) = 0.80 * C_own(i) + 0.20 * C_cross(i) when both exist, otherwise
+      C_own(i) or C_cross(i)
     - Accuracy merger:
       B(i) = discounted score from the input ranking
       H_acc(i) = discounted score from the accuracy ranking, falling back to B(i) when missing
-      C_acc(i) = 0.85 * C_own(i) + 0.15 * C_avg(i), falling back to 0.50 * C_avg(i) when C_own(i) is missing
-      S_acc(i) = 0.55 * B(i) + 0.25 * H_acc(i) + 0.10 * sqrt(B(i) * H_acc(i)) + 0.10 * sqrt(B(i) * C_acc(i))
+      C_acc(i) = 0.90 * C_own(i) + 0.10 * C_cross(i) when both exist, otherwise
+      C_own(i) or 0.60 * C_cross(i)
+      S_acc(i) = 0.60 * H_acc(i) + 0.25 * sqrt(H_acc(i) * C_acc(i))
+                 + 0.10 * C_acc(i) + 0.05 * B(i)
     - Diversity merger:
-      Rel_div(i) = 0.65 * H_div(i) + 0.35 * C(i)
+      Rel_div(i) = 0.55 * H_div(i) + 0.20 * C(i) + 0.15 * sqrt(H_div(i) * C(i))
+                   + 0.10 * B(i)
       Gain_div(i | S) = 0.70 * avg_hierarchical_distance(i, S) + 0.30 * hierarchical_prefix_novelty(i, S)
       when S is empty, the prefix-novelty term uses global rarity of category prefixes
       across the candidate set to make the first pick diversity-aware
-      candidate_set_t = top-m remaining items by Rel_div(i), with m=15 for positions 1-25,
-      m=20 for positions 26-50, and m=30 afterwards
+      candidate_set_t = top-m remaining items by Rel_div(i), with m=18 for positions 1-25,
+      m=24 for positions 26-50, and m=36 afterwards
       S_div(i | S, t) = (1 - lambda_t) * Rel_div(i) + lambda_t * Gain_div(i | S)
-      where lambda_t = 0.22 for positions 1-25, 0.16 for 26-50, and 0.10 afterwards
+      where lambda_t = 0.24 for positions 1-25, 0.17 for 26-50, and 0.10 afterwards
 
     Returns:
         JSON object string:
