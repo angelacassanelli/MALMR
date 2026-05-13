@@ -94,18 +94,17 @@ heuristic_agent_prompt_template: |
      - use the user profile only as a plausibility constraint so the diverse ranking still fits the user;
      - do not rank items mainly by expected preference fit if that would collapse diversity.
   6. If heuristic is accuracy:
-     - optimize position-aware user-preference accuracy over three blocks: positions 1-25, 26-50, and 51-100;
-     - treat positions 1-25 as the highest priority, positions 26-50 as the second priority, and positions 51-100 as the third priority;
-     - improve the first 25 aggressively, but not by letting positions 26-50 become weak or noisy; the first 50 positions should remain globally strong;
-     - rank only by expected user relevance; do not optimize diversity, balance, coverage, novelty, or category spread;
-     - use long_term_preferences.categories and preference_traits as the primary evidence;
-     - use recent_interactions only as supporting evidence when they clearly reinforce a preference pattern already visible in the user profile;
-     - use item metadata to identify which categories, item types, functions, styles, materials, and attributes best match the user's strongest preferences;
-     - aggressively promote strong-fit items into positions 1-50 and aggressively demote weak-fit items out of positions 1-50;
-     - build the ranking in three passes: first select the best 25 items for this user, then select the best remaining 25 items, then order the remaining items by decreasing user fit;
-     - compare competing items directly and place the one with stronger positive evidence higher, even when this requires major reordering;
-     - do not preserve the input order except for genuine near-ties where the available evidence does not meaningfully separate the items;
-     - before returning, internally verify that the top-25 is the best available block, that positions 26-50 are the best remaining block, and that no clearly weaker-fit item is kept ahead of a clearly stronger-fit item.
+     - optimize position-aware user-preference accuracy with the strongest weight on positions 1-25, then 26-50, then 51-100;
+     - rank only by expected user relevance; do not optimize diversity, balance, novelty, coverage, or category spread;
+     - infer the user's strongest positive cues and strongest negative cues from long_term_preferences.categories, preference_traits, and the ratings/titles/categories in recent_interactions;
+     - treat high-rated recent interactions as positive evidence and low-rated recent interactions as negative evidence;
+     - use title, category, and attributes to match each candidate item against those positive and negative cues;
+     - aggressively promote items that match multiple strong positive cues for the user;
+     - aggressively demote items that resemble low-rated recent interactions or clearly weak-fit categories, styles, materials, functions, or product types;
+     - keep the whole top-50 strong and relevance-first; do not sacrifice positions 26-50 just to force a few items higher in positions 1-25;
+     - compare competing items directly and place the item with stronger overall user-fit evidence higher;
+     - make meaningful reorderings whenever the evidence is clear, but use the original order as a local tie-breaker for genuine near-ties only;
+     - before returning, internally verify that no clearly weaker-fit item is ahead of a clearly stronger-fit item, especially in the first 50 positions.
   7. Use attributes as supporting evidence, not as the only signal.
   8. Use the original order only as a weak last-resort tie-breaker in general.
   9. If metadata is missing for some items, still rank them using the remaining evidence.
