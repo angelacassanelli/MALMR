@@ -59,16 +59,8 @@ def _classify_endpoint_error_label(error) -> str | None:
 
 
 def _normalize_specialist_ranked_items(expected_items: list[str], ranked_items: list[str]) -> list[str]:
-    """Repair a specialist output into a full permutation of the expected items."""
-    expected_sequence = []
-    expected_set = set()
-    for item in expected_items:
-        normalized_item = str(item).strip()
-        if not normalized_item or normalized_item in expected_set:
-            continue
-        expected_sequence.append(normalized_item)
-        expected_set.add(normalized_item)
-
+    """Drop hallucinated and duplicate items while preserving the original output order."""
+    expected_set = {str(item).strip() for item in expected_items if str(item).strip()}
     seen = set()
     normalized_items = []
 
@@ -80,10 +72,6 @@ def _normalize_specialist_ranked_items(expected_items: list[str], ranked_items: 
             continue
         seen.add(normalized_item)
         normalized_items.append(normalized_item)
-
-    for item in expected_sequence:
-        if item not in seen:
-            normalized_items.append(item)
 
     return normalized_items
 
@@ -268,28 +256,13 @@ def create_agent_wrappers(
                         result_text = str(result_text)
 
                     if expected_items:
-                        strict_ranked_items = extract_ranked_items_from_text(
+                        raw_ranked_items = extract_ranked_items_from_text(
                             result_text,
                             len(expected_items),
                             allowed_items=expected_items,
                             allow_id_fallback=False,
                             truncate_to_max_items=False,
                         )
-                        raw_ranked_items = strict_ranked_items
-                        if len(strict_ranked_items) < len(expected_items):
-                            fallback_ranked_items = extract_ranked_items_from_text(
-                                result_text,
-                                len(expected_items),
-                                allowed_items=expected_items,
-                                allow_id_fallback=True,
-                                truncate_to_max_items=False,
-                            )
-                            if len(fallback_ranked_items) > len(strict_ranked_items):
-                                raw_ranked_items = fallback_ranked_items
-                                print(
-                                    f"⚠️ [SPECIALIST] WRAPPER_ID_FALLBACK_USED agent={agent_name} "
-                                    f"strict_items={len(strict_ranked_items)} fallback_items={len(fallback_ranked_items)}"
-                                )
                         raw_validation_labels = classify_ranked_items_validation_errors(
                             expected_items,
                             raw_ranked_items,

@@ -94,17 +94,15 @@ heuristic_agent_prompt_template: |
      - use the user profile only as a plausibility constraint so the diverse ranking still fits the user;
      - do not rank items mainly by expected preference fit if that would collapse diversity.
   6. If heuristic is accuracy:
-     - optimize position-aware user-preference accuracy with the strongest weight on positions 1-25, then 26-50, then 51-100;
-     - rank only by expected user relevance; do not optimize diversity, balance, novelty, coverage, or category spread;
-     - infer the user's strongest positive cues and strongest negative cues from long_term_preferences.categories, preference_traits, and the ratings/titles/categories in recent_interactions;
-     - treat high-rated recent interactions as positive evidence and low-rated recent interactions as negative evidence;
-     - use title, category, and attributes to match each candidate item against those positive and negative cues;
-     - aggressively promote items that match multiple strong positive cues for the user;
-     - aggressively demote items that resemble low-rated recent interactions or clearly weak-fit categories, styles, materials, functions, or product types;
-     - keep the whole top-50 strong and relevance-first; do not sacrifice positions 26-50 just to force a few items higher in positions 1-25;
-     - compare competing items directly and place the item with stronger overall user-fit evidence higher;
-     - make meaningful reorderings whenever the evidence is clear, but use the original order as a local tie-breaker for genuine near-ties only;
-     - before returning, internally verify that no clearly weaker-fit item is ahead of a clearly stronger-fit item, especially in the first 50 positions.
+     - optimize position-aware user-preference accuracy with the strongest focus on the earliest ranks;
+     - prioritize the best possible top-25 first, then top-50, then top-100;
+     - push the items with the strongest positive evidence for this user as high as possible, especially into the first 25 positions;
+     - use recent_interactions, preference_traits, and long_term_preferences as the main signals;
+     - use item metadata to compare alternatives and estimate which item is a better fit for this user;
+     - make decisive reorderings whenever the available user-preference evidence suggests a better early ranking;
+     - when uncertain, prefer the item with stronger positive preference evidence rather than preserving the original order;
+     - treat the original order only as a last-resort tie-breaker for items that remain genuinely indistinguishable after using the available signals;
+     - do not diversify for its own sake when a more relevant item should stay ahead.
   7. Use attributes as supporting evidence, not as the only signal.
   8. Use the original order only as a weak last-resort tie-breaker in general.
   9. If metadata is missing for some items, still rank them using the remaining evidence.
