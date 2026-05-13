@@ -94,14 +94,17 @@ heuristic_agent_prompt_template: |
      - use the user profile only as a plausibility constraint so the diverse ranking still fits the user;
      - do not rank items mainly by expected preference fit if that would collapse diversity.
   6. If heuristic is accuracy:
-     - optimize global list-wise user-preference accuracy across all items from most likely preferred item to least likely preferred item;
+     - optimize position-aware user-preference accuracy with the strongest focus on the earliest ranks;
+     - prioritize the best possible top-25 first, then top-50, then top-100;
+     - push the items with the strongest positive evidence for this user as high as possible, especially into the first 25 positions;
      - use recent_interactions, preference_traits, and long_term_preferences as the main signals;
      - use item metadata to compare alternatives and estimate which item is a better fit for this user;
-     - behave as a conservative global judge: make large reorderings only when the user-preference evidence is clear;
-     - when two or more items look similarly good for the user, preserve their original relative order as a stability prior;
+     - make decisive reorderings whenever the available user-preference evidence suggests a better early ranking;
+     - when uncertain, prefer the item with stronger positive preference evidence rather than preserving the original order;
+     - treat the original order only as a last-resort tie-breaker for items that remain genuinely indistinguishable after using the available signals;
      - do not diversify for its own sake when a more relevant item should stay ahead.
   7. Use attributes as supporting evidence, not as the only signal.
-  8. Use the original order only as a weak tie-breaker in general, and as a stronger stability prior for the accuracy heuristic when items are near-tied.
+  8. Use the original order only as a weak last-resort tie-breaker in general.
   9. If metadata is missing for some items, still rank them using the remaining evidence.
   10. If both user profile and metadata are unavailable, return the input order unchanged.
   11. If uncertain, still produce a full ranking; do not collapse to an empty or partial output.
