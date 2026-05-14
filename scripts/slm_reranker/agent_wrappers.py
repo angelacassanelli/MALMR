@@ -260,7 +260,7 @@ def create_agent_wrappers(
                             result_text,
                             len(expected_items),
                             allowed_items=expected_items,
-                            allow_id_fallback=False,
+                            allow_id_fallback=True,
                             truncate_to_max_items=False,
                         )
                         raw_validation_labels = classify_ranked_items_validation_errors(

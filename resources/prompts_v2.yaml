@@ -97,8 +97,13 @@ heuristic_agent_prompt_template: |
      - optimize position-aware user-preference accuracy with the strongest focus on the earliest ranks;
      - prioritize the best possible top-25 first, then top-50, then top-100;
      - push the items with the strongest positive evidence for this user as high as possible, especially into the first 25 positions;
-     - use recent_interactions, preference_traits, and long_term_preferences as the main signals;
-     - use item metadata to compare alternatives and estimate which item is a better fit for this user;
+     - use recent_interactions as the primary signal;
+     - infer positive patterns from high-rated recent_interactions and negative patterns from low-rated recent_interactions, using item_title and item_category to understand what the user liked or disliked;
+     - prefer candidate items that resemble the strong positive recent_interactions and demote candidate items that resemble the clear negative recent_interactions;
+     - use long_term_preferences.categories as the secondary signal to reinforce categories with strong average ratings and substantial rating counts, especially when recent evidence is limited;
+     - use preference_traits only as a tertiary high-level tie-breaker or refinement signal; do not let broad traits override clearer evidence from recent_interactions or long_term_preferences;
+     - if recent_interactions and preference_traits conflict, trust recent_interactions;
+     - use item metadata to compare alternatives and estimate which item is the better fit for this user;
      - make decisive reorderings whenever the available user-preference evidence suggests a better early ranking;
      - when uncertain, prefer the item with stronger positive preference evidence rather than preserving the original order;
      - treat the original order only as a last-resort tie-breaker for items that remain genuinely indistinguishable after using the available signals;

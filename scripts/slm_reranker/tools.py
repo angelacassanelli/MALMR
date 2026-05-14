@@ -30,13 +30,13 @@ HEURISTIC_WRAPPER_BY_VARIANT = {
 MERGER_CATEGORY_HOME_SHARE = 0.80
 CATEGORY_CROSS_SIGNAL_MAX_SHARE = 0.70
 CATEGORY_TOP10_CROSS_SIGNAL_PENALTY = 0.25
-ACCURACY_BASE_SHARE = 0.05
-ACCURACY_HEURISTIC_SHARE = 0.60
-ACCURACY_HEURISTIC_CATEGORY_AGREEMENT_SHARE = 0.25
+ACCURACY_BASE_SHARE = 0.40
+ACCURACY_HEURISTIC_SHARE = 0.20
+ACCURACY_HEURISTIC_CATEGORY_AGREEMENT_SHARE = 0.30
 ACCURACY_CATEGORY_SHARE = 0.10
-ACCURACY_CATEGORY_HOME_ONLY_SHARE = 0.90
-ACCURACY_CATEGORY_CROSS_SHARE = 0.10
-ACCURACY_CATEGORY_FALLBACK_CROSS_SHARE = 0.60
+ACCURACY_CATEGORY_HOME_ONLY_SHARE = 0.95
+ACCURACY_CATEGORY_CROSS_SHARE = 0.05
+ACCURACY_CATEGORY_FALLBACK_CROSS_SHARE = 0.20
 DIVERSITY_RELEVANCE_BASE_SHARE = 0.10
 DIVERSITY_RELEVANCE_HEURISTIC_SHARE = 0.55
 DIVERSITY_RELEVANCE_CATEGORY_SHARE = 0.20
@@ -60,7 +60,8 @@ EXPERIMENTAL_SETUP = CONFIG.get("experimental_setup")
 SEED = EXPERIMENTAL_SETUP.get("seed", 42) 
 n_output_items = EXPERIMENTAL_SETUP.get("n_output_items", None)
 
-MAX_RECENT_INTERACTIONS_IN_PROFILE = 6
+MAX_RECENT_INTERACTIONS_IN_PROFILE = 10
+MAX_PREFERENCE_TRAITS_IN_PROFILE = 40
 CATEGORY_KEY_ALIASES = {
     "clothing_shoes_and_jewelry": "clothing_shoes_and_jewellery",
 }
@@ -606,9 +607,9 @@ def _merge_accuracy_list(
     merged_ranking.sort(
         key=lambda entry: (
             -entry[1],
+            base_positions.get(entry[0], float("inf")),
             heuristic_positions.get(entry[0], float("inf")),
             -own_category_score_by_item.get(entry[0], 0.0),
-            base_positions.get(entry[0], float("inf")),
         )
     )
     merged_items = [item_id for item_id, _ in merged_ranking]
@@ -906,6 +907,7 @@ def merger(
 def _filter_user_profile(user: dict) -> dict:
     """Drop profile fields that should not be exposed by the tool."""
     filtered_user = user.copy()
+    filtered_user["preference_traits"] = _filter_preference_traits(user)
 
     recent_interactions = filtered_user.get("recent_interactions")
     if isinstance(recent_interactions, list):
@@ -921,6 +923,67 @@ def _filter_user_profile(user: dict) -> dict:
         filtered_user["recent_interactions"] = filtered_recent_interactions
 
     return filtered_user
+
+
+def _filter_preference_traits(user: dict) -> dict | None:
+    """Cap exposed preference traits while preserving category structure."""
+    raw_preference_traits = user.get("preference_traits")
+    if not isinstance(raw_preference_traits, dict):
+        return raw_preference_traits
+
+    normalized_traits = {}
+    total_traits = 0
+    for category_name, traits in raw_preference_traits.items():
+        if not isinstance(traits, list):
+            continue
+        cleaned_traits = [str(trait).strip() for trait in traits if str(trait).strip()]
+        normalized_traits[category_name] = cleaned_traits
+        total_traits += len(cleaned_traits)
+
+    if total_traits <= MAX_PREFERENCE_TRAITS_IN_PROFILE:
+        return normalized_traits
+
+    long_term_categories = user.get("long_term_preferences", {}).get("categories", {})
+
+    def _trait_category_priority(category_name: str) -> tuple[float, float, str]:
+        category_preferences = long_term_categories.get(category_name, {})
+        if not isinstance(category_preferences, dict):
+            return (0.0, 0.0, category_name)
+        return (
+            float(category_preferences.get("num_ratings", 0)),
+            float(category_preferences.get("avg_rating", 0.0)),
+            category_name,
+        )
+
+    ordered_categories = sorted(
+        normalized_traits,
+        key=_trait_category_priority,
+        reverse=True,
+    )
+    trimmed_traits = {category_name: [] for category_name in normalized_traits}
+    next_trait_index = {category_name: 0 for category_name in normalized_traits}
+    kept_traits = 0
+
+    while kept_traits < MAX_PREFERENCE_TRAITS_IN_PROFILE:
+        added_trait = False
+        for category_name in ordered_categories:
+            category_traits = normalized_traits[category_name]
+            trait_index = next_trait_index[category_name]
+            if trait_index >= len(category_traits):
+                continue
+
+            trimmed_traits[category_name].append(category_traits[trait_index])
+            next_trait_index[category_name] += 1
+            kept_traits += 1
+            added_trait = True
+
+            if kept_traits >= MAX_PREFERENCE_TRAITS_IN_PROFILE:
+                break
+
+        if not added_trait:
+            break
+
+    return trimmed_traits
 
 
 @tool
